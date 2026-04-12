@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedicalApp - Chatbot</title>
+    <title>Chatbot | Sahtek</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         :root { --primary-blue: #0d6efd; }
@@ -20,7 +20,7 @@
 <body>
     <nav class="navbar navbar-expand-lg navbar-light fixed-top">
         <div class="container">
-            <a class="navbar-brand text-primary fw-bold" href="patient_dashboard.php">MedicalApp 🤖</a>
+            <a class="navbar-brand text-primary fw-bold d-flex align-items-center gap-2" href="patient_dashboard.php"><i class="bi bi-heart-pulse-fill"></i> Sahtek 🤖</a>
         </div>
     </nav>
 

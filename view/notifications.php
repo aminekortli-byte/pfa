@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedicalApp - Notifications</title>
+    <title>Notifications | Sahtek</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         :root { --primary-blue: #0d6efd; }
@@ -17,7 +17,7 @@
 <body>
     <nav class="navbar navbar-expand-lg navbar-light fixed-top">
         <div class="container">
-            <a class="navbar-brand text-primary fw-bold" href="dashboard.php">MedicalApp</a>
+            <a class="navbar-brand text-primary fw-bold d-flex align-items-center gap-2" href="dashboard.php"><i class="bi bi-heart-pulse-fill"></i> Sahtek</a>
             <div class="d-flex align-items-center">
                 <a class="btn btn-outline-danger btn-sm rounded-pill px-4" href="login.php">Logout</a>
             </div>
@@ -44,7 +44,7 @@
             <!-- Mock Notification (Read) -->
             <div class="card p-3 notification-card d-flex flex-row align-items-center justify-content-between">
                 <div>
-                    <h6 class="fw-bold mb-1">Welcome to MedicalApp</h6>
+                    <h6 class="fw-bold mb-1">Welcome to Sahtek</h6>
                     <p class="text-muted small mb-0">Please complete your profile to get started.</p>
                 </div>
                 <span class="text-muted small">2 days ago</span>

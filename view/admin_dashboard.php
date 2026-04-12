@@ -3,146 +3,132 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedicalApp - Admin Dashboard</title>
+    <title>Admin Dashboard | Sahtek</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <style>
-        :root { --primary-blue: #0d6efd; --bg-light: #f8f9fa; }
-        body { background-color: var(--bg-light); font-family: 'Inter', sans-serif; }
-        
-        /* Sidebar Styling */
-        .sidebar {
-            position: fixed; top: 0; bottom: 0; left: 0; width: 260px;
-            background-color: white; box-shadow: 2px 0 15px rgba(0,0,0,0.05);
-            z-index: 1000; display: flex; flex-direction: column; padding: 25px 0;
-        }
-        .main-content { margin-left: 260px; padding: 40px; min-height: 100vh; }
-        .sidebar-brand { font-weight: 700; color: var(--primary-blue); font-size: 1.5rem; padding: 0 25px; margin-bottom: 40px; display: block; text-decoration: none;}
-        .sidebar .nav-link {
-            color: #6c757d; padding: 12px 25px; border-radius: 0 25px 25px 0; margin-right: 20px; font-weight: 500; transition: all 0.2s;
-        }
-        .sidebar .nav-link:hover, .sidebar .nav-link.active {
-            background-color: #e9f2ff; color: var(--primary-blue);
-        }
-        
-        /* Cards & Tables */
-        .card { border: none; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,.05); background: white; }
-        .table th { border-top: none; background-color: white; color: #6c757d; font-weight: 600; padding: 15px; border-bottom: 2px solid #f0f0f0;}
-        .table td { vertical-align: middle; padding: 15px; border-bottom: 1px solid #f0f0f0;}
-        
-        /* Roles Badges */
-        .badge.admin { background-color: #ffe5e5; color: #dc3545; }
-        .badge.patient { background-color: #e9f2ff; color: #0d6efd; }
-        .badge.doctor { background-color: #d1e7dd; color: #198754; }
-    </style>
+    <link rel="stylesheet" href="sante-tunisie.css">
 </head>
 <body>
-    <div class="sidebar">
-        <a href="index.php" class="sidebar-brand"><i class="bi bi-heart-pulse-fill me-2"></i>MedicalApp</a>
-        <ul class="nav flex-column flex-grow-1">
-            <li class="nav-item">
-                <a class="nav-link active" href="dashboard.php"><i class="bi bi-grid-1x2 me-2"></i> Dashboard</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" href="#"><i class="bi bi-person me-2"></i> Profile</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" href="rendezvous.php"><i class="bi bi-calendar-event me-2"></i> Appointments</a>
-            </li>
-        </ul>
-        <ul class="nav flex-column mt-auto">
-            <li class="nav-item px-4 mb-3"><hr class="text-muted"></li>
-            <li class="nav-item">
-                <a class="nav-link text-danger" href="login.php"><i class="bi bi-box-arrow-right me-2"></i> Logout</a>
-            </li>
-        </ul>
+    <!-- Background Blobs -->
+    <div class="bg-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
     </div>
 
-    <div class="main-content">
-        <div class="d-flex justify-content-between align-items-center mb-4">
+    <!-- Sidebar -->
+    <nav class="sidebar glass-panel">
+        <a href="index.php" class="sidebar-brand fw-bold fs-4 text-decoration-none px-4 mb-4 brand-text d-flex align-items-center gap-2">
+            <i class="bi bi-heart-pulse-fill text-primary"></i> Sahtek
+        </a>
+        
+        <div class="sidebar-profile">
+            <div class="profile-circle" style="background: linear-gradient(135deg, #111, #444); color:white;">SA</div>
             <div>
-                <h2 class="fw-bold" style="color: #2b3452;">Admin Panel</h2>
-                <p class="text-muted">Manage system users and their roles.</p>
+                <h6 class="mb-0 fw-bold brand-text" style="font-size: 0.9rem;">System Admin</h6>
+                <small class="text-muted" style="font-size: 0.75rem;">Administrator</small>
             </div>
-            <button class="btn btn-primary rounded-pill px-4" onclick="loadUsers()"><i class="bi bi-arrow-clockwise me-2"></i> Refresh</button>
         </div>
 
-        <div class="card p-4">
+        <div class="nav flex-column flex-grow-1">
+            <a class="nav-link active" href="dashboard.php"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+            <a class="nav-link" href="#"><i class="bi bi-people"></i> Users Management</a>
+            <a class="nav-link" href="#"><i class="bi bi-shield-check"></i> Roles & Security</a>
+            <a class="nav-link" href="#"><i class="bi bi-bar-chart"></i> System Logs</a>
+        </div>
+        
+        <div class="nav flex-column mt-auto px-3">
+            <hr class="text-muted opacity-25">
+            <a class="nav-link text-danger" href="login.php" style="color: #ff6b6b !important;"><i class="bi bi-box-arrow-right"></i> Logout</a>
+        </div>
+    </nav>
+
+    <!-- Sticky Header -->
+    <header class="dashboard-header glass-panel">
+        <h4 class="mb-0 fw-bold brand-text">Admin Panel</h4>
+        <div class="d-flex align-items-center gap-3">
+            <button class="btn btn-primary rounded-pill px-4 d-flex align-items-center gap-2" onclick="showModal('System indexes rebuilt successfully!')"><i class="bi bi-arrow-clockwise"></i> Refresh DB</button>
+        </div>
+    </header>
+
+    <div class="main-content">
+        <div class="mb-5 animate-slide-up">
+            <h2 class="fw-bold brand-text">User Management</h2>
+            <p class="text-muted fs-5">Control access levels and manage platform accounts securely.</p>
+        </div>
+
+        <div class="glass-card p-4 animate-slide-up" style="animation-delay: 0.2s;">
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead>
+                <table class="table table-borderless table-hover align-middle mb-0">
+                    <thead style="border-bottom: 2px solid rgba(11,59,95,0.05);">
                         <tr>
-                            <th>User ID</th>
-                            <th>Name</th>
-                            <th>Email Address</th>
-                            <th>Role</th>
-                            <th class="text-end">Actions</th>
+                            <th class="text-muted fw-bold pb-3">User ID</th>
+                            <th class="text-muted fw-bold pb-3">Name</th>
+                            <th class="text-muted fw-bold pb-3">Email Address</th>
+                            <th class="text-muted fw-bold pb-3">Role</th>
+                            <th class="text-end text-muted fw-bold pb-3">Actions</th>
                         </tr>
                     </thead>
-                    <tbody id="usersTableBody">
-                        <tr>
-                            <td><span class="text-muted fw-medium">#1042</span></td>
-                            <td>
-                                <div class="d-flex align-items-center">
-                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 40px; height: 40px;">JD</div>
-                                    <span class="fw-medium">Jane Doe</span>
+                    <tbody>
+                        <tr style="border-bottom: 1px solid rgba(11,59,95,0.05);">
+                            <td class="py-4"><span class="text-secondary fw-semibold">#1042</span></td>
+                            <td class="py-4">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold" style="width: 40px; height: 40px; background: var(--deep-medical);">AT</div>
+                                    <span class="fw-bold brand-text">Amira Trabelsi</span>
                                 </div>
                             </td>
-                            <td class="text-muted">jane@example.com</td>
-                            <td><span class="badge doctor px-3 py-2 rounded-pill"><i class="bi bi-heart-pulse me-1"></i> Doctor</span></td>
-                            <td class="text-end">
+                            <td class="text-muted py-4">amira.trabelsi@medical.tn</td>
+                            <td class="py-4"><span class="badge px-3 py-2 rounded-pill" style="background: rgba(45,212,191,0.15); color: #1bb3a0;"><i class="bi bi-heart-pulse me-1"></i> Doctor</span></td>
+                            <td class="text-end py-4">
                                 <div class="dropdown d-inline">
-                                    <button class="btn btn-sm btn-light dropdown-toggle rounded-pill px-3" type="button" data-bs-toggle="dropdown">
-                                        Action
-                                    </button>
-                                    <ul class="dropdown-menu shadow-sm border-0">
-                                        <li><a class="dropdown-item" href="#" onclick="updateRole(1042, 'patient')">Make Patient</a></li>
-                                        <li><a class="dropdown-item" href="#" onclick="updateRole(1042, 'admin')">Make Admin</a></li>
+                                    <button class="btn btn-sm rounded-pill px-3 dropdown-toggle shadow-sm" style="background: white; border: 1px solid #eaeaea;" type="button" data-bs-toggle="dropdown">Action</button>
+                                    <ul class="dropdown-menu glass-panel border-0 shadow-sm mt-2 rounded-4">
+                                        <li><a class="dropdown-item py-2 fw-medium" href="#" onclick="showModal('Role updated to Patient')">Make Patient</a></li>
+                                        <li><a class="dropdown-item py-2 fw-medium" href="#" onclick="showModal('Role updated to Admin')">Make Admin</a></li>
                                     </ul>
                                 </div>
-                                <button class="btn btn-sm btn-outline-danger ms-2 rounded-pill px-3" onclick="deleteUser(1042)"><i class="bi bi-trash"></i></button>
+                                <button class="btn btn-sm btn-outline-danger ms-2 rounded-circle" style="width:34px; height:34px; padding:0;" onclick="showModal('User Amira Trabelsi deleted.')"><i class="bi bi-trash"></i></button>
                             </td>
                         </tr>
-                        <tr>
-                            <td><span class="text-muted fw-medium">#1043</span></td>
-                            <td>
-                                <div class="d-flex align-items-center">
-                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 40px; height: 40px;">JS</div>
-                                    <span class="fw-medium">John Smith</span>
+                        
+                        <tr style="border-bottom: 1px solid rgba(11,59,95,0.05);">
+                            <td class="py-4"><span class="text-secondary fw-semibold">#1043</span></td>
+                            <td class="py-4">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold" style="width: 40px; height: 40px; background: #6c757d;">SM</div>
+                                    <span class="fw-bold brand-text">Sami Mansour</span>
                                 </div>
                             </td>
-                            <td class="text-muted">john@example.com</td>
-                            <td><span class="badge patient px-3 py-2 rounded-pill"><i class="bi bi-person me-1"></i> Patient</span></td>
-                            <td class="text-end">
+                            <td class="text-muted py-4">sami.mansour@gmail.com</td>
+                            <td class="py-4"><span class="badge px-3 py-2 rounded-pill" style="background: rgba(11,59,95,0.08); color: var(--deep-medical);"><i class="bi bi-person me-1"></i> Patient</span></td>
+                            <td class="text-end py-4">
                                 <div class="dropdown d-inline">
-                                    <button class="btn btn-sm btn-light dropdown-toggle rounded-pill px-3" type="button" data-bs-toggle="dropdown">
-                                        Action
-                                    </button>
-                                    <ul class="dropdown-menu shadow-sm border-0">
-                                        <li><a class="dropdown-item" href="#" onclick="updateRole(1043, 'doctor')">Make Doctor</a></li>
-                                        <li><a class="dropdown-item" href="#" onclick="updateRole(1043, 'admin')">Make Admin</a></li>
+                                    <button class="btn btn-sm rounded-pill px-3 dropdown-toggle shadow-sm" style="background: white; border: 1px solid #eaeaea;" type="button" data-bs-toggle="dropdown">Action</button>
+                                    <ul class="dropdown-menu glass-panel border-0 shadow-sm mt-2 rounded-4">
+                                        <li><a class="dropdown-item py-2 fw-medium" href="#" onclick="showModal('Role updated to Doctor')">Make Doctor</a></li>
+                                        <li><a class="dropdown-item py-2 fw-medium" href="#" onclick="showModal('Role updated to Admin')">Make Admin</a></li>
                                     </ul>
                                 </div>
-                                <button class="btn btn-sm btn-outline-danger ms-2 rounded-pill px-3" onclick="deleteUser(1043)"><i class="bi bi-trash"></i></button>
+                                <button class="btn btn-sm btn-outline-danger ms-2 rounded-circle" style="width:34px; height:34px; padding:0;" onclick="showModal('User Sami Mansour deleted.')"><i class="bi bi-trash"></i></button>
                             </td>
                         </tr>
+
                         <tr>
-                            <td><span class="text-muted fw-medium">#1001</span></td>
-                            <td>
-                                <div class="d-flex align-items-center">
-                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 40px; height: 40px;">SA</div>
-                                    <span class="fw-medium">System Admin</span>
+                            <td class="py-4"><span class="text-secondary fw-semibold">#1001</span></td>
+                            <td class="py-4">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold" style="width: 40px; height: 40px; background: #dc3545;">SA</div>
+                                    <span class="fw-bold brand-text">System Admin</span>
                                 </div>
                             </td>
-                            <td class="text-muted">admin@medicalapp.com</td>
-                            <td><span class="badge admin px-3 py-2 rounded-pill"><i class="bi bi-shield-lock me-1"></i> Admin</span></td>
-                            <td class="text-end">
+                            <td class="text-muted py-4">admin@medical.tn</td>
+                            <td class="py-4"><span class="badge px-3 py-2 rounded-pill" style="background: rgba(220,53,69,0.1); color: #dc3545;"><i class="bi bi-shield-lock me-1"></i> Admin</span></td>
+                            <td class="text-end py-4">
                                 <div class="dropdown d-inline">
-                                    <button class="btn btn-sm btn-light dropdown-toggle rounded-pill px-3" type="button" data-bs-toggle="dropdown" disabled>
-                                        Action
-                                    </button>
+                                    <button class="btn btn-sm rounded-pill px-3 shadow-sm" style="background: #f8f9fa; border: 1px solid #eaeaea; color:#aaa;" type="button" disabled>Action</button>
                                 </div>
-                                <button class="btn btn-sm btn-outline-danger ms-2 rounded-pill px-3" disabled><i class="bi bi-trash"></i></button>
+                                <button class="btn btn-sm ms-2 rounded-circle" style="width:34px; height:34px; padding:0; background:#f8f9fa; border:1px solid #eaeaea; color:#aaa;" disabled><i class="bi bi-trash"></i></button>
                             </td>
                         </tr>
                     </tbody>
@@ -150,12 +136,26 @@
             </div>
         </div>
     </div>
+    
+    <!-- Custom Success Modal -->
+    <div class="custom-modal-overlay" id="successModal">
+        <div class="glass-card custom-modal">
+            <div class="modal-icon"><i class="bi bi-check-lg"></i></div>
+            <h4 class="fw-bold brand-text mb-3">Success!</h4>
+            <p class="text-muted mb-4" id="modalMessage">Action completed successfully.</p>
+            <button class="btn btn-primary px-5 rounded-pill" onclick="closeModal()">Got it</button>
+        </div>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        function loadUsers() { console.log("Fetching users from backend..."); }
-        function deleteUser(id) { if(confirm("Are you sure you want to delete user " + id + "?")) { console.log("Deleting user", id); } }
-        function updateRole(id, role) { console.log("Updating role for user", id, "to", role); }
+        function showModal(message) {
+            document.getElementById('modalMessage').innerText = message;
+            document.getElementById('successModal').classList.add('show');
+        }
+        function closeModal() {
+            document.getElementById('successModal').classList.remove('show');
+        }
     </script>
 </body>
 </html>
