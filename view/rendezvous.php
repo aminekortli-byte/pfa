@@ -1,3 +1,35 @@
+<?php
+session_start();
+require_once '../config/database.php';
+require_once '../model/Patient.php';
+
+if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'PATIENT') {
+    header("Location: login.php");
+    exit();
+}
+
+$success_msg = null;
+$patient = new Patient();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $doctorId = $_POST['doctorSelect'] ?? null;
+    $date = $_POST['dateSelect'] ?? null;
+    $time = $_POST['heureSelect'] ?? null;
+
+    if ($patient->PrendreRendezVous($doctorId, $date, $time)) {
+        $success_msg = "Your appointment has been requested.";
+    }
+}
+
+// Ensure $pdo is available (commonly set in database.php)
+// Retrieve all doctors
+$stmt = $pdo->prepare("SELECT id, prenom, nom, specialite FROM users WHERE role = 'MEDECIN'");
+$stmt->execute();
+$doctors = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// Retrieve existing appointments
+$myAppointments = $patient->consulterMesRendezVous($_SESSION['id']);
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -38,20 +70,24 @@
         </div>
 
         <div class="glass-card p-5 mb-5 animate-slide-up" style="animation-delay: 0.1s;">
-            <form onsubmit="bookAppointment(event)">
+            <form method="POST" action="rendezvous.php">
                 <div class="row g-4">
                     <div class="col-md-5">
                         <label for="doctorSelect" class="form-label fw-bold brand-text">Select Specialist</label>
-                        <select class="form-select bg-light border-0 py-3" id="doctorSelect" required>
+                        <select class="form-select bg-light border-0 py-3" id="doctorSelect" name="doctorSelect" required>
                             <option value="">Choose a doctor...</option>
-                            <option value="1">Dr. Amira Trabelsi (Cardiology)</option>
-                            <option value="2">Dr. Youssef Kallel (Dermatology)</option>
-                            <option value="3">Dr. Salma Bouaziz (Pediatrics)</option>
+                            <?php foreach($doctors as $doc): ?>
+                                <option value="<?= htmlspecialchars($doc['id']) ?>">Dr. <?= htmlspecialchars($doc['prenom'] ?? '') ?> <?= htmlspecialchars($doc['nom'] ?? '') ?> (<?= htmlspecialchars($doc['specialite'] ?? '') ?>)</option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-md-5">
-                        <label for="dateSelect" class="form-label fw-bold brand-text">Select Date & Time</label>
-                        <input type="datetime-local" class="form-control bg-light border-0 py-3" id="dateSelect" required>
+                        <label class="form-label fw-bold brand-text">Select Date & Time</label>
+                        <div class="d-flex gap-3">
+                            <input type="date" class="form-control bg-light border-0 py-3" id="dateSelect" name="dateSelect" required>
+                            <select class="form-select bg-light border-0 py-3" id="heureSelect" name="heureSelect" required>
+                            </select>
+                        </div>
                     </div>
                     <div class="col-md-2 d-flex align-items-end">
                         <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 shadow-sm">Confirm Booking</button>
@@ -73,32 +109,49 @@
                         </tr>
                     </thead>
                     <tbody id="appointmentsTableBody">
-                        <tr style="border-bottom: 1px solid rgba(11,59,95,0.05);">
-                            <td class="py-4 fw-medium text-secondary"><i class="bi bi-calendar3 me-2"></i> May 25, 2026 - 14:30 PM</td>
-                            <td class="py-4">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="bg-light rounded-circle" style="width: 40px; height: 40px; overflow: hidden;">
-                                        <img src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=100&q=80" alt="Doctor" style="width: 100%; height: 100%; object-fit: cover;">
+                        <?php if (!empty($myAppointments)): ?>
+                            <?php foreach($myAppointments as $apt): ?>
+                            <tr style="border-bottom: 1px solid rgba(11,59,95,0.05);">
+                                <td class="py-4 fw-medium text-secondary">
+                                    <i class="bi bi-calendar3 me-2"></i> 
+                                    <?= htmlspecialchars($apt['date'] ?? '') ?> - <?= htmlspecialchars($apt['time'] ?? $apt['heure'] ?? '') ?>
+                                </td>
+                                <td class="py-4">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; overflow: hidden;">
+                                            <i class="bi bi-person-fill text-secondary fs-4"></i>
+                                        </div>
+                                        <span class="fw-bold brand-text">Dr. <?= htmlspecialchars($apt['doctor_name'] ?? $apt['nom_medecin'] ?? 'Unknown') ?></span>
                                     </div>
-                                    <span class="fw-bold brand-text">Dr. Amira Trabelsi</span>
-                                </div>
-                            </td>
-                            <td class="py-4"><span class="badge py-2 px-3 rounded-pill" style="background-color: var(--warm-accent); color: white;">Pending Validation</span></td>
-                            <td class="py-4 text-end"><button class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="showModal('Appointment Cancelled')">Cancel</button></td>
-                        </tr>
-                        <tr>
-                            <td class="py-4 fw-medium text-secondary"><i class="bi bi-calendar3 me-2"></i> Tomorrow - 10:00 AM</td>
-                            <td class="py-4">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="bg-light rounded-circle" style="width: 40px; height: 40px; overflow: hidden;">
-                                        <img src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=100&q=80" alt="Doctor" style="width: 100%; height: 100%; object-fit: cover;">
-                                    </div>
-                                    <span class="fw-bold brand-text">Dr. Youssef Kallel</span>
-                                </div>
-                            </td>
-                            <td class="py-4"><span class="badge py-2 px-3 rounded-pill bg-success">Confirmed</span></td>
-                            <td class="py-4 text-end"><button class="btn btn-sm btn-outline-secondary rounded-pill px-3" disabled>Cancel</button></td>
-                        </tr>
+                                </td>
+                                <?php
+                                    $statut = $apt['statut'] ?? 'EN_ATTENTE';
+                                    $badgeClass = 'bg-secondary';
+                                    if ($statut === 'EN_ATTENTE') {
+                                        $badgeClass = 'bg-warning text-dark';
+                                    } elseif ($statut === 'VALIDE') {
+                                        $badgeClass = 'bg-success';
+                                    } elseif ($statut === 'REFUSE') {
+                                        $badgeClass = 'bg-danger';
+                                    }
+                                ?>
+                                <td class="py-4">
+                                    <span class="badge py-2 px-3 rounded-pill <?= $badgeClass ?>"><?= htmlspecialchars($statut) ?></span>
+                                </td>
+                                <td class="py-4 text-end">
+                                    <?php if($statut === 'EN_ATTENTE'): ?>
+                                    <button class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="showModal('Cancellation requested')">Cancel</button>
+                                    <?php else: ?>
+                                    <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" disabled>Cancel</button>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="4" class="py-4 text-center text-muted">No appointments found.</td>
+                            </tr>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
@@ -117,13 +170,12 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        function bookAppointment(e) {
-            e.preventDefault();
-            document.getElementById('modalMessage').innerText = "Your appointment request has been sent successfully to the doctor for validation.";
-            document.getElementById('successModal').classList.add('show');
-            e.target.reset();
-        }
-        
+        <?php if (!empty($success_msg)): ?>
+        document.addEventListener("DOMContentLoaded", function() {
+            showModal(<?= json_encode($success_msg) ?>);
+        });
+        <?php endif; ?>
+
         function showModal(msg) {
             document.getElementById('modalMessage').innerText = msg;
             document.getElementById('successModal').classList.add('show');
