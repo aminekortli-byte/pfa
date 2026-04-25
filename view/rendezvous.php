@@ -9,7 +9,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'PATIENT') {
 }
 
 $success_msg = null;
-$patient = new Patient();
+$patient = new Patient($db);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $doctorId = $_POST['doctorSelect'] ?? null;
@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Ensure $pdo is available (commonly set in database.php)
 // Retrieve all doctors
-$stmt = $pdo->prepare("SELECT id, prenom, nom, specialite FROM users WHERE role = 'MEDECIN'");
+$stmt = $db->prepare("SELECT id, prenom, nom, specialite FROM utilisateurs WHERE role = 'MEDECIN'");
 $stmt->execute();
 $doctors = $stmt->fetchAll(PDO::FETCH_ASSOC);
 

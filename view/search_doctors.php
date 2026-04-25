@@ -51,7 +51,7 @@
                 </div>
                 <div class="col-md-3">
                     <select class="form-select bg-light border-0 py-3">
-                        <option selected>Category / Specialty</option>
+                        <option selected>Specialty</option>
                         <option>Cardiology</option>
                         <option>Neurology</option>
                         <option>Pediatrics</option>
