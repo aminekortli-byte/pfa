@@ -1,28 +1,59 @@
+<?php
+// view/login.php
+session_start();
+require_once '../config/database.php';
+require_once '../controller/traitement.php';
+
+$cnx = $db; // Fix undefined $cnx since our database.php uses $db
+
+// Déjà connecté → rediriger
+if (isset($_SESSION['role'])) {
+    if ($_SESSION['role'] === 'ADMIN')       header("Location: admin_dashboard.php");
+    elseif ($_SESSION['role'] === 'MEDECIN') header("Location: doctor_dashboard.php");
+    else                                      header("Location: patient_dashboard.php");
+    exit();
+}
+
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $user = ConnectUser($cnx, $_POST);
+    
+    if ($user) {
+        // FIXED: Using 'id' instead of 'user_id' to perfectly match the Booking Engine!
+        $_SESSION['id']         = $user['id'];
+        $_SESSION['nom']        = $user['nom'];
+        $_SESSION['email']      = $user['email'];
+        $_SESSION['role']       = $user['role'];
+        $_SESSION['specialite'] = $user['specialite'] ?? '';
+
+        if ($user['role'] === 'ADMIN') {
+            header("Location: admin_dashboard.php");
+        } elseif ($user['role'] === 'MEDECIN') {
+            header("Location: doctor_dashboard.php");
+        } else {
+            header("Location: patient_dashboard.php"); // Fallback to rendezvous.php if this doesn't exist
+        }
+        exit();
+    } else {
+        $error = "Email ou mot de passe incorrect.";
+    }
+}
+?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login | Sahtek</title>
+    <title>Connexion | Sahtek</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="sante-tunisie.css">
     <style>
-        body { 
-            height: 100vh; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center;
-        }
-        .login-card { 
-            width: 100%; 
-            max-width: 480px; 
-            padding: 3rem; 
-        }
+        body { height: 100vh; display: flex; align-items: center; justify-content: center; }
+        .login-card { width: 100%; max-width: 480px; padding: 3rem; }
     </style>
 </head>
 <body>
-    <!-- Background Blobs -->
     <div class="bg-blobs">
         <div class="blob blob-1"></div>
         <div class="blob blob-2"></div>
@@ -30,55 +61,48 @@
     </div>
 
     <div class="glass-card login-card text-center animate-slide-up">
-        <div class="mx-auto mb-4 shadow-sm" style="width: 80px; height: 80px; border-radius: 25px; background: white; color: var(--fresh-mint); display: flex; align-items: center; justify-content: center; font-size: 2.5rem; border: 2px solid rgba(45,212,191,0.2);">
+        <div class="mx-auto mb-4 shadow-sm" style="width:80px;height:80px;border-radius:25px;background:white;color:var(--fresh-mint);display:flex;align-items:center;justify-content:center;font-size:2.5rem;border:2px solid rgba(45,212,191,0.2);">
             <i class="bi bi-heart-pulse-fill"></i>
         </div>
-        
+
         <h3 class="fw-bold brand-text mb-2">Welcome Back</h3>
-        <p class="text-muted mb-4 pb-2">Sign in to access your medical dashboard.</p>
-        
-        <form onsubmit="handleLogin(event)">
+        <p class="text-muted mb-3">Sign in to access your medical dashboard.</p>
+
+        <?php if ($error): ?>
+            <div class="alert alert-danger text-start rounded-3 py-2 mb-3">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (isset($_GET['registered'])): ?>
+            <div class="alert alert-success text-start rounded-3 py-2 mb-3">
+                <i class="bi bi-check-circle-fill me-2"></i>Compte créé avec succès ! Connectez-vous.
+            </div>
+        <?php endif; ?>
+
+        <form action="login.php" method="POST">
             <div class="form-floating mb-3 text-start">
-                <input type="email" class="form-control bg-light border-0 py-3" id="emailInput" placeholder="name@example.com" style="border-radius:18px;" required>
-                <label for="emailInput" class="text-muted px-4">Email address</label>
+                <input type="email" class="form-control bg-light border-0 py-3" id="emailInput"
+                       name="email" placeholder="email@exemple.com" style="border-radius:18px;" required
+                       value="<?= htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                <label for="emailInput" class="text-muted px-4">Adresse email</label>
             </div>
             <div class="form-floating mb-4 text-start">
-                <input type="password" class="form-control bg-light border-0 py-3" id="passwordInput" placeholder="Password" style="border-radius:18px;" required>
-                <label for="passwordInput" class="text-muted px-4">Password</label>
+                <input type="password" class="form-control bg-light border-0 py-3" id="passwordInput"
+                       name="password" placeholder="Mot de passe" style="border-radius:18px;" required>
+                <label for="passwordInput" class="text-muted px-4">Mot de passe</label>
             </div>
-            
-            <button class="btn btn-primary w-100 py-3 mb-4 rounded-pill shadow-sm" type="submit" style="font-size: 1.1rem;">Sign In securely</button>
-            
-            <p class="text-muted mb-0">Don't have an account? <a href="register.php" class="text-primary fw-bold text-decoration-none">Create one</a></p>
+
+            <button class="btn btn-primary w-100 py-3 mb-4 rounded-pill shadow-sm" type="submit" style="font-size:1.1rem;">
+                <i class="bi bi-shield-lock me-2"></i>Se connecter
+            </button>
+
+            <p class="text-muted mb-0">Pas encore de compte ?
+                <a href="register.php" class="text-primary fw-bold text-decoration-none">Créer un compte</a>
+            </p>
         </form>
-    </div>
-    
-    <!-- Custom Success Modal -->
-    <div class="custom-modal-overlay" id="successModal">
-        <div class="glass-card custom-modal">
-            <div class="modal-icon" style="background: rgba(45, 212, 191, 0.2); color: var(--fresh-mint);"><i class="bi bi-shield-check"></i></div>
-            <h4 class="fw-bold brand-text mb-3">Login Successful!</h4>
-            <p class="text-muted mb-4">Redirecting you to your dashboard...</p>
-        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        function handleLogin(event) {
-            event.preventDefault();
-            document.getElementById('successModal').classList.add('show');
-            setTimeout(() => {
-                // Determine mock role redirection based on email
-                const email = document.getElementById('emailInput').value.toLowerCase();
-                if(email.includes('admin')) {
-                    window.location.href = 'admin_dashboard.php';
-                } else if(email.includes('dr')) {
-                    window.location.href = 'doctor_dashboard.php';
-                } else {
-                    window.location.href = 'patient_dashboard.php';
-                }
-            }, 1500);
-        }
-    </script>
 </body>
 </html>

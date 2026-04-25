@@ -1,26 +1,36 @@
 <?php
 session_start();
-if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'medecin') {
+
+
+if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'MEDECIN') {
     header('Location: login.php');
     exit();
 }
 
 include("../config/database.php");
+$cnx = $db; // Fix undefined $cnx since database.php uses $db
 include("../model/Disponibilite.php");
-include("../model/Medecin.php");
 
-$medecin_id = $_SESSION['user_id'];
-$info = Medecin::getInfos($cnx, $medecin_id);
+$medecin_id = $_SESSION['id'];
 $message = '';
 
-// Ajout d'un horaire
+// Safe PDO fetches for Doctor Info to avoid undefined model errors
+$stmt_info = $cnx->prepare("SELECT nom, specialite FROM utilisateurs WHERE id = :id");
+$stmt_info->execute([':id' => $medecin_id]);
+$info = $stmt_info->fetch(PDO::FETCH_ASSOC);
+
+// Ajout d'un horaire (FIXED: Uses actual Date instead of Day of Week)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_horaire'])) {
-    $jour = $_POST['jour'];
+    $date = $_POST['date']; // Changed from 'jour'
     $deb = $_POST['heure_debut'];
     $fin = $_POST['heure_fin'];
+    
     if ($deb < $fin) {
-        if (!Disponibilite::existe($cnx, $medecin_id, $jour, $deb, $fin)) {
-            $dispo = new Disponibilite($medecin_id, $jour, $deb, $fin);
+        if (!Disponibilite::existe($cnx, $medecin_id, $date, $deb, $fin)) {
+            // Calculate max appointments assuming 30 min slots
+            $max_rdv = (strtotime($fin) - strtotime($deb)) / 1800; 
+            
+            $dispo = new Disponibilite($medecin_id, $date, $deb, $fin, $max_rdv);
             if ($dispo->save($cnx)) {
                 $message = "✅ Horaire ajouté avec succès.";
             } else {
@@ -46,33 +56,66 @@ if (isset($_GET['delete_id'])) {
     }
 }
 
-// Acceptation d'un rendez-vous
-if (isset($_GET['accept_rdv'])) {
-    $rdv_id = $_GET['accept_rdv'];
-    if (Medecin::accepterRendezVous($cnx, $rdv_id, $medecin_id)) {
+// Acceptation d'un rendez-vous (FIXED: Uses safe PDO for Notifications)
+if (isset($_POST['accepter_rdv'])) {
+    $rdv_id = $_POST['rdv_id'];
+    $stmt = $cnx->prepare("UPDATE rendez_vous SET statut = 'VALIDE' WHERE id = :id AND medecin_id = :mid");
+    if ($stmt->execute([':id' => $rdv_id, ':mid' => $medecin_id])) {
         $message = "✅ Rendez-vous accepté.";
+        
+        $stmt_pat = $cnx->prepare("SELECT patient_id FROM rendez_vous WHERE id = :id");
+        $stmt_pat->execute([':id' => $rdv_id]);
+        $pat_id = $stmt_pat->fetchColumn();
+        
+        if ($pat_id) {
+            $stmt_notif = $cnx->prepare("INSERT INTO notifications (utilisateur_id, message, type) VALUES (:uid, :msg, 'RENDEZ_VOUS_ACCEPTE')");
+            $stmt_notif->execute([':uid' => $pat_id, ':msg' => "Votre rendez-vous a été accepté."]);
+        }
     } else {
         $message = "❌ Erreur lors de l'acceptation.";
     }
-    header("Location: doctor_dashboard.php");
-    exit();
 }
 
 // Refus d'un rendez-vous
-if (isset($_GET['reject_rdv'])) {
-    $rdv_id = $_GET['reject_rdv'];
-    if (Medecin::refuserRendezVous($cnx, $rdv_id, $medecin_id)) {
+if (isset($_POST['refuser_rdv'])) {
+    $rdv_id = $_POST['rdv_id'];
+    $stmt = $cnx->prepare("UPDATE rendez_vous SET statut = 'REFUSE' WHERE id = :id AND medecin_id = :mid");
+    if ($stmt->execute([':id' => $rdv_id, ':mid' => $medecin_id])) {
         $message = "❌ Rendez-vous refusé.";
+        
+        $stmt_pat = $cnx->prepare("SELECT patient_id FROM rendez_vous WHERE id = :id");
+        $stmt_pat->execute([':id' => $rdv_id]);
+        $pat_id = $stmt_pat->fetchColumn();
+        
+        if ($pat_id) {
+            $stmt_notif = $cnx->prepare("INSERT INTO notifications (utilisateur_id, message, type) VALUES (:uid, :msg, 'RENDEZ_VOUS_REFUSE')");
+            $stmt_notif->execute([':uid' => $pat_id, ':msg' => "Votre rendez-vous a été refusé."]);
+        }
     } else {
         $message = "❌ Erreur lors du refus.";
     }
-    header("Location: doctor_dashboard.php");
-    exit();
 }
 
+// Safe PDO fetches for Data
 $horaires = Disponibilite::getByMedecin($cnx, $medecin_id);
-$prochains_rdv = Medecin::getProchainsRendezVous($cnx, $medecin_id);
-$stats = Medecin::getStats($cnx, $medecin_id);
+
+// Fetch Pending Appointments
+$stmt_rdv = $cnx->prepare("SELECT r.id, r.date, r.heure_debut, r.statut, u.nom as patient_nom 
+                           FROM rendez_vous r 
+                           JOIN utilisateurs u ON r.patient_id = u.id 
+                           WHERE r.medecin_id = :mid 
+                           ORDER BY r.date ASC, r.heure_debut ASC");
+$stmt_rdv->execute([':mid' => $medecin_id]);
+$prochains_rdv = $stmt_rdv->fetchAll(PDO::FETCH_ASSOC);
+
+// Fetch Dashboard Stats
+$stmt_tp = $cnx->prepare("SELECT COUNT(DISTINCT patient_id) FROM rendez_vous WHERE medecin_id = :mid");
+$stmt_tp->execute([':mid' => $medecin_id]);
+$stats['total_patients'] = $stmt_tp->fetchColumn();
+
+$stmt_td = $cnx->prepare("SELECT COUNT(*) FROM rendez_vous WHERE medecin_id = :mid AND date = CURDATE() AND statut = 'VALIDE'");
+$stmt_td->execute([':mid' => $medecin_id]);
+$stats['aujourdhui'] = $stmt_td->fetchColumn();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -86,7 +129,6 @@ $stats = Medecin::getStats($cnx, $medecin_id);
     <link rel="stylesheet" href="doctor_dashboard.css">
 </head>
 <body>
-    <!-- Background Blobs -->
     <div class="bg-blobs">
         <div class="blob blob-1"></div>
         <div class="blob blob-2"></div>
@@ -94,13 +136,12 @@ $stats = Medecin::getStats($cnx, $medecin_id);
     </div>
 
     <?php if ($message): ?>
-        <div class="alert alert-success alert-custom alert-dismissible fade show" role="alert">
+        <div class="alert alert-success alert-custom alert-dismissible fade show" role="alert" style="position: fixed; top: 20px; right: 20px; z-index: 9999;">
             <?= htmlspecialchars($message) ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     <?php endif; ?>
 
-    <!-- Sidebar -->
     <nav class="sidebar glass-panel">
         <a href="index.php" class="sidebar-brand fw-bold fs-4 text-decoration-none px-4 mb-4 brand-text d-flex align-items-center gap-2">
             <i class="bi bi-heart-pulse-fill text-primary"></i> Sahtek
@@ -108,11 +149,11 @@ $stats = Medecin::getStats($cnx, $medecin_id);
         
         <div class="sidebar-profile">
             <div class="profile-circle" style="background: linear-gradient(135deg, var(--deep-medical), #2a5a82); color:white;">
-                <?= strtoupper(substr($info['prenom'] ?? 'D', 0, 1) . substr($info['nom'] ?? 'R', 0, 1)) ?>
+                <?= strtoupper(substr($info['nom'] ?? 'DR', 0, 2)) ?>
             </div>
             <div>
-                <h6 class="mb-0 fw-bold brand-text" style="font-size: 0.9rem;">Dr. <?= htmlspecialchars($info['prenom'] . ' ' . $info['nom']) ?></h6>
-                <small class="text-muted" style="font-size: 0.75rem;"><?= htmlspecialchars($info['specialite_nom'] ?? 'Médecin') ?></small>
+                <h6 class="mb-0 fw-bold brand-text" style="font-size: 0.9rem;"> <?= htmlspecialchars($info['nom'] ?? 'Docteur') ?></h6>
+                <small class="text-muted" style="font-size: 0.75rem;"><?= htmlspecialchars($info['specialite'] ?? 'Médecin') ?></small>
             </div>
         </div>
 
@@ -128,7 +169,6 @@ $stats = Medecin::getStats($cnx, $medecin_id);
         </div>
     </nav>
 
-    <!-- Sticky Header -->
     <header class="dashboard-header glass-panel">
         <h4 class="mb-0 fw-bold brand-text">Doctor Overview</h4>
         <div class="d-flex align-items-center gap-4">
@@ -153,7 +193,7 @@ $stats = Medecin::getStats($cnx, $medecin_id);
 
     <div class="main-content">
         <div class="mb-5 animate-slide-up">
-            <h2 class="fw-bold brand-text">Welcome back, Dr. <?= htmlspecialchars($info['prenom']) ?></h2>
+            <h2 class="fw-bold brand-text">Welcome back, <?= htmlspecialchars($info['nom'] ?? 'Docteur') ?></h2>
             <p class="text-muted fs-5">Here is what's happening at your clinic today.</p>
         </div>
 
@@ -165,7 +205,7 @@ $stats = Medecin::getStats($cnx, $medecin_id);
                     </div>
                     <div>
                         <h2 class="fw-bold brand-text mb-0" style="font-size: 2.5rem;"><?= $stats['total_patients'] ?? 0 ?></h2>
-                        <p class="text-muted mb-0 fw-medium fs-5">Total Patients</p>
+                        <p class="text-muted mb-0 fw-medium fs-5">Total Unique Patients</p>
                     </div>
                 </div>
             </div>
@@ -194,31 +234,39 @@ $stats = Medecin::getStats($cnx, $medecin_id);
                                 <tbody>
                                     <?php foreach ($prochains_rdv as $rdv): ?>
                                         <tr style="border-bottom: 1px solid rgba(11, 59, 95, 0.05);">
-                                            <td class="pb-3 text-muted fw-bold" style="width: 100px;"><?= date('H:i', strtotime($rdv['heure_rendezvous'])) ?> </td>
+                                            <td class="pb-3 text-muted fw-bold" style="width: 150px;">
+                                                <?= htmlspecialchars($rdv['date']) ?><br>
+                                                <?= date('H:i', strtotime($rdv['heure_debut'] ?? '00:00')) ?> 
+                                            </td>
                                             <td class="pb-3">
                                                 <div class="d-flex align-items-center gap-3">
                                                     <div class="bg-light rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 45px; height: 45px; background: rgba(11, 59, 95, 0.1) !important;">
-                                                        <?= strtoupper(substr($rdv['patient_prenom'], 0, 1) . substr($rdv['patient_nom'], 0, 1)) ?>
+                                                        <?= strtoupper(substr($rdv['patient_nom'] ?? 'PA', 0, 2)) ?>
                                                     </div>
                                                     <div>
-                                                        <h6 class="mb-0 fw-bold brand-text"><?= htmlspecialchars($rdv['patient_prenom'] . ' ' . $rdv['patient_nom']) ?></h6>
-                                                        <?php if ($rdv['statut'] == 'en_attente'): ?>
+                                                        <h6 class="mb-0 fw-bold brand-text"><?= htmlspecialchars($rdv['patient_nom'] ?? 'Patient') ?></h6>
+                                                        <?php if (strtoupper($rdv['statut']) == 'EN_ATTENTE'): ?>
                                                             <span class="badge" style="background: rgba(255, 179, 71, 0.15); color: var(--warm-accent);">Pending</span>
-                                                        <?php elseif ($rdv['statut'] == 'confirme'): ?>
+                                                        <?php elseif (strtoupper($rdv['statut']) == 'VALIDE' || strtoupper($rdv['statut']) == 'CONFIRME'): ?>
                                                             <span class="badge" style="background: rgba(45, 212, 191, 0.15); color: var(--fresh-mint);">Confirmed</span>
+                                                        <?php elseif (strtoupper($rdv['statut']) == 'REFUSE' || strtoupper($rdv['statut']) == 'ANNULE'): ?>
+                                                            <span class="badge" style="background: rgba(220, 53, 69, 0.15); color: #dc3545;">Cancelled</span>
                                                         <?php else: ?>
-                                                            <span class="badge bg-secondary"><?= $rdv['statut'] ?></span>
+                                                            <span class="badge bg-secondary"><?= htmlspecialchars($rdv['statut']) ?></span>
                                                         <?php endif; ?>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td class="pb-3 text-end">
-                                                <?php if ($rdv['statut'] == 'en_attente'): ?>
-                                                    <div class="d-flex gap-2 justify-content-end">
-                                                        <a href="?accept_rdv=<?= $rdv['id'] ?>" class="btn btn-sm btn-primary rounded-pill px-3" onclick="return confirm('Accepter ce rendez-vous ?')">Accept</a>
-                                                        <a href="?reject_rdv=<?= $rdv['id'] ?>" class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="return confirm('Refuser ce rendez-vous ?')">Reject</a>
-                                                    </div>
-                                                <?php elseif ($rdv['statut'] == 'confirme'): ?>
+                                                <?php if (strtoupper($rdv['statut']) == 'EN_ATTENTE'): ?>
+                                                    <form method="POST" class="d-inline">
+                                                        <input type="hidden" name="rdv_id" value="<?= htmlspecialchars($rdv['id']) ?>">
+                                                        <div class="d-flex gap-2 justify-content-end">
+                                                            <button type="submit" name="accepter_rdv" class="btn btn-sm btn-primary rounded-pill px-3" onclick="return confirm('Accepter ce rendez-vous ?')">Accept</button>
+                                                            <button type="submit" name="refuser_rdv" class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="return confirm('Refuser ce rendez-vous ?')">Reject</button>
+                                                        </div>
+                                                    </form>
+                                                <?php elseif (strtoupper($rdv['statut']) == 'VALIDE' || strtoupper($rdv['statut']) == 'CONFIRME'): ?>
                                                     <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" disabled>Accepted</button>
                                                 <?php endif; ?>
                                             </td>
@@ -239,27 +287,25 @@ $stats = Medecin::getStats($cnx, $medecin_id);
                         <i class="bi bi-clock-history"></i>
                     </div>
                     <h5 class="fw-bold brand-text mb-3">Time Settings</h5>
-                    <!-- Formulaire d'ajout d'horaire -->
                     <form method="post" class="small-form mb-3">
                         <div class="row g-2 mb-2">
-                            <div class="col-5">
-                                <select name="jour" class="form-select form-select-sm" required>
-                                    <option>Lundi</option><option>Mardi</option><option>Mercredi</option>
-                                    <option>Jeudi</option><option>Vendredi</option><option>Samedi</option><option>Dimanche</option>
-                                </select>
+                            <div class="col-12 mb-2">
+                                <input type="date" name="date" class="form-control form-control-sm" required>
                             </div>
-                            <div class="col-3"><input type="time" name="heure_debut" class="form-control form-control-sm" required></div>
-                            <div class="col-3"><input type="time" name="heure_fin" class="form-control form-control-sm" required></div>
-                            <div class="col-1"><button type="submit" name="add_horaire" class="btn btn-primary btn-sm w-100">+</button></div>
+                            <div class="col-5"><input type="time" name="heure_debut" class="form-control form-control-sm" required></div>
+                            <div class="col-5"><input type="time" name="heure_fin" class="form-control form-control-sm" required></div>
+                            <div class="col-2"><button type="submit" name="add_horaire" class="btn btn-primary btn-sm w-100">+</button></div>
                         </div>
                     </form>
-                    <!-- Liste des horaires existants -->
-                    <div class="hours-list text-start">
+                    <div class="hours-list text-start mt-3">
                         <?php if (count($horaires) > 0): ?>
                             <?php foreach ($horaires as $h): ?>
-                                <div class="hour-item">
-                                    <div><strong><?= $h['jour_semaine'] ?></strong><br><small><?= substr($h['heure_debut'],0,5) ?> – <?= substr($h['heure_fin'],0,5) ?></small></div>
-                                    <a href="?delete_id=<?= $h['id'] ?>" class="delete-hour" onclick="return confirm('Supprimer cet horaire ?')"><i class="bi bi-trash3"></i></a>
+                                <div class="hour-item d-flex justify-content-between align-items-center mb-2 p-2 border rounded">
+                                    <div>
+                                        <strong><?= htmlspecialchars($h['date']) ?></strong><br>
+                                        <small class="text-muted"><?= substr($h['heure_debut'],0,5) ?> – <?= substr($h['heure_fin'],0,5) ?></small>
+                                    </div>
+                                    <a href="?delete_id=<?= $h['id'] ?>" class="btn btn-sm btn-outline-danger" onclick="return confirm('Supprimer cet horaire ?')"><i class="bi bi-trash3"></i></a>
                                 </div>
                             <?php endforeach; ?>
                         <?php else: ?>
@@ -270,29 +316,16 @@ $stats = Medecin::getStats($cnx, $medecin_id);
             </div>
         </div>
     </div>
-    
-    <!-- Custom Success Modal (conservé pour compatibilité) -->
-    <div class="custom-modal-overlay" id="successModal">
-        <div class="glass-card custom-modal">
-            <div class="modal-icon"><i class="bi bi-check-lg"></i></div>
-            <h4 class="fw-bold brand-text mb-3">Action Completed!</h4>
-            <p class="text-muted mb-4">Patient record has been updated successfully.</p>
-            <button class="btn btn-primary px-5 rounded-pill" onclick="closeModal()">Close</button>
-        </div>
-    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        function showModal() {
-            document.getElementById('successModal').classList.add('show');
-        }
-        function closeModal() {
-            document.getElementById('successModal').classList.remove('show');
-        }
         // Auto-hide alert after 4 seconds
         setTimeout(() => {
             let a = document.querySelector('.alert-custom');
-            if (a) a.style.display = 'none';
+            if (a) {
+                a.classList.remove('show');
+                setTimeout(() => a.remove(), 150);
+            }
         }, 4000);
     </script>
 </body>

@@ -1,0 +1,22 @@
+<?php
+// model/Utilisateur.php
+
+class Utilisateur {
+    public $id;
+    public $nom;
+    public $email;
+    public $mot_de_passe;
+    public $role;
+    public $telephone;
+    public $specialite;
+    public $poste;
+    public $hopital_id; // Added to match Sahtek DB
+
+    public function __construct($nom, $email, $mot_de_passe, $role) {
+        $this->nom          = $nom;
+        $this->email        = $email;
+        $this->mot_de_passe = $mot_de_passe;
+        $this->role         = $role;
+    }
+}
+?>

@@ -2,47 +2,50 @@
 class Disponibilite {
     public $id;
     public $medecin_id;
-    public $jour_semaine;
+    public $date;
     public $heure_debut;
     public $heure_fin;
+    public $max_rendez_vous;
 
-    public function __construct($medecin_id, $jour_semaine, $heure_debut, $heure_fin) {
+    public function __construct($medecin_id, $date, $heure_debut, $heure_fin, $max_rendez_vous) {
         $this->medecin_id = $medecin_id;
-        $this->jour_semaine = $jour_semaine;
+        $this->date = $date;
         $this->heure_debut = $heure_debut;
         $this->heure_fin = $heure_fin;
+        $this->max_rendez_vous = $max_rendez_vous;
     }
 
     // Sauvegarder un horaire
     public function save($cnx) {
-        $req = $cnx->prepare("INSERT INTO disponibilite (medecin_id, jour_semaine, heure_debut, heure_fin, est_active) 
-                              VALUES (:mid, :jour, :deb, :fin, 1)");
+        $req = $cnx->prepare("INSERT INTO disponibilites (medecin_id, date, heure_debut, heure_fin, max_rendez_vous) 
+                              VALUES (:mid, :date, :deb, :fin, :max)");
         return $req->execute([
             ':mid' => $this->medecin_id,
-            ':jour' => $this->jour_semaine,
+            ':date' => $this->date,
             ':deb' => $this->heure_debut,
-            ':fin' => $this->heure_fin
+            ':fin' => $this->heure_fin,
+            ':max' => $this->max_rendez_vous
         ]);
     }
 
     // Supprimer un horaire
     public static function delete($cnx, $id, $medecin_id) {
-        $req = $cnx->prepare("DELETE FROM disponibilite WHERE id = :id AND medecin_id = :mid");
+        $req = $cnx->prepare("DELETE FROM disponibilites WHERE id = :id AND medecin_id = :mid");
         return $req->execute([':id' => $id, ':mid' => $medecin_id]);
     }
 
-    // Récupérer tous les horaires d'un médecin
+    // Récupérer tous les horaires d'un médecin (Fixed to use exact dates instead of days of the week)
     public static function getByMedecin($cnx, $medecin_id) {
-        $req = $cnx->prepare("SELECT * FROM disponibilite WHERE medecin_id = :mid AND est_active = 1 
-                              ORDER BY FIELD(jour_semaine, 'Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'), heure_debut");
+        // Only fetch availability for today and the future
+        $req = $cnx->prepare("SELECT * FROM disponibilites WHERE medecin_id = :mid AND date >= CURDATE() ORDER BY date ASC, heure_debut ASC");
         $req->execute([':mid' => $medecin_id]);
         return $req->fetchAll(PDO::FETCH_ASSOC);
     }
 
     // Vérifier si un horaire existe déjà
-    public static function existe($cnx, $medecin_id, $jour, $debut, $fin) {
-        $req = $cnx->prepare("SELECT COUNT(*) FROM disponibilite WHERE medecin_id = :mid AND jour_semaine = :jour AND heure_debut = :deb AND heure_fin = :fin");
-        $req->execute([':mid' => $medecin_id, ':jour' => $jour, ':deb' => $debut, ':fin' => $fin]);
+    public static function existe($cnx, $medecin_id, $date, $debut, $fin) {
+        $req = $cnx->prepare("SELECT COUNT(*) FROM disponibilites WHERE medecin_id = :mid AND date = :date AND heure_debut = :deb AND heure_fin = :fin");
+        $req->execute([':mid' => $medecin_id, ':date' => $date, ':deb' => $debut, ':fin' => $fin]);
         return $req->fetchColumn() > 0;
     }
 }

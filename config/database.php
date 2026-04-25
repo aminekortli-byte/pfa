@@ -1,20 +1,22 @@
 <?php
-// config/database.php
-
-$host = 'localhost';
-$dbname = 'sahtek';
-$username = 'root'; // Default username for XAMPP
-$password = '';     // Default password for XAMPP is empty
+$host = '127.0.0.1'; // Bypasses the Windows localhost IPv6 issue
+$port = '3307';      // Your specific XAMPP port
+$db_name = 'sahtek';
+$username = 'root';  // Default XAMPP username
+$password = '';      // Default XAMPP password is blank
 
 try {
-    // Create a new PDO instance
-    $db = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8mb4", $username, $password);
+    // The DSN now includes the port number
+    $dsn = "mysql:host=" . $host . ";port=" . $port . ";dbname=" . $db_name . ";charset=utf8mb4";
     
-    // Set the PDO error mode to exception to help catch bugs early
+    // Create the PDO connection
+    $db = new PDO($dsn, $username, $password);
+    
+    // Set PDO to throw exceptions on error (Crucial for debugging!)
     $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     
 } catch(PDOException $e) {
-    // Stop the page from loading and show a clear error message if it fails
-    die("Erreur de connexion à la base de données : " . $e->getMessage());
+    // If it fails, print the error and stop the page
+    die("Connection failed: " . $e->getMessage());
 }
 ?>

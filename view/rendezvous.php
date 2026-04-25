@@ -1,7 +1,9 @@
 <?php
 session_start();
+
 require_once '../config/database.php';
-require_once '../model/Patient.php';
+require_once '../model/Disponibilite.php';
+require_once '../model/RendezVous.php';
 
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'PATIENT') {
     header("Location: login.php");
@@ -9,26 +11,92 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'PATIENT') {
 }
 
 $success_msg = null;
-$patient = new Patient($db);
+$error_msg = null;
+$available_slots = [];
+$selected_doctorId = null;
+$selected_date = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
     $doctorId = $_POST['doctorSelect'] ?? null;
     $date = $_POST['dateSelect'] ?? null;
-    $time = $_POST['heureSelect'] ?? null;
+    
+    $selected_doctorId = $doctorId;
+    $selected_date = $date;
 
-    if ($patient->PrendreRendezVous($doctorId, $date, $time)) {
-        $success_msg = "Your appointment has been requested.";
+    if ($action === 'check_availability') {
+        if ($doctorId && $date) {
+            $horaires = Disponibilite::getByMedecin($db, $doctorId);
+            foreach ($horaires as $h) {
+                if ($h['date'] === $date) {
+                    $start = strtotime($date . ' ' . $h['heure_debut']);
+                    $end = strtotime($date . ' ' . $h['heure_fin']);
+                    
+                    while ($start < $end) {
+                        $time = date('H:i:s', $start);
+                        if (RendezVous::estHeureDisponible($db, $doctorId, $date, $time)) {
+                            $available_slots[] = date('H:i', $start);
+                        }
+                        $start += 30 * 60;
+                    }
+                }
+            }
+        }
+    } elseif ($action === 'confirm_booking') {
+        $time = $_POST['heureSelect'] ?? null;
+        if ($doctorId && $date && $time) {
+            
+            // SECURITY FIX: Double-check availability right before inserting!
+            $sql_time = date('H:i:s', strtotime($time));
+            if (!RendezVous::estHeureDisponible($db, $doctorId, $date, $sql_time)) {
+                $error_msg = "Désolé, ce créneau a déjà été réservé.";
+            } else {
+                $time_fin = date('H:i:s', strtotime($time) + 30 * 60);
+                $stmt = $db->prepare("INSERT INTO rendez_vous (patient_id, medecin_id, date, heure_debut, heure_fin, statut) VALUES (:pid, :mid, :date, :heure_debut, :heure_fin, 'EN_ATTENTE')");
+                $pid = $_SESSION['user_id'] ?? $_SESSION['id'] ?? 1;
+                
+                if ($stmt->execute([
+                    ':pid' => $pid,
+                    ':mid' => $doctorId,
+                    ':date' => $date,
+                    ':heure_debut' => $sql_time,
+                    ':heure_fin' => $time_fin
+                ])) {
+                    $success_msg = "Your appointment has been requested.";
+                    $selected_doctorId = null;
+                    $selected_date = null;
+                    $available_slots = [];
+                }
+            }
+        }
+    } elseif ($action === 'cancel_booking') {
+        // NEW LOGIC: Actually cancel the appointment in the database
+        $rdv_id = $_POST['rdv_id'] ?? null;
+        $pid = $_SESSION['user_id'] ?? $_SESSION['id'] ?? 1;
+        
+        if ($rdv_id) {
+            $stmt = $db->prepare("UPDATE rendez_vous SET statut = 'ANNULE' WHERE id = :id AND patient_id = :pid");
+            if ($stmt->execute([':id' => $rdv_id, ':pid' => $pid])) {
+                $success_msg = "Appointment cancelled successfully.";
+            }
+        }
     }
 }
 
-// Ensure $pdo is available (commonly set in database.php)
 // Retrieve all doctors
-$stmt = $db->prepare("SELECT id, prenom, nom, specialite FROM utilisateurs WHERE role = 'MEDECIN'");
+$stmt = $db->prepare("SELECT id, nom, specialite FROM utilisateurs WHERE role = 'MEDECIN'");
 $stmt->execute();
 $doctors = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Retrieve existing appointments
-$myAppointments = $patient->consulterMesRendezVous($_SESSION['id']);
+// Retrieve existing appointments (FIXED: Added r.id so we can target it for cancellation)
+$pid = $_SESSION['user_id'] ?? $_SESSION['id'] ?? 1;
+$stmt_apt = $db->prepare("SELECT r.id as rdv_id, r.date as date, r.heure_debut as time, r.statut, u.nom as nom_medecin 
+                          FROM rendez_vous r 
+                          JOIN utilisateurs u ON r.medecin_id = u.id 
+                          WHERE r.patient_id = :pid 
+                          ORDER BY r.date DESC, r.heure_debut DESC");
+$stmt_apt->execute([':pid' => $pid]);
+$myAppointments = $stmt_apt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -41,7 +109,6 @@ $myAppointments = $patient->consulterMesRendezVous($_SESSION['id']);
     <link rel="stylesheet" href="sante-tunisie.css">
 </head>
 <body>
-    <!-- Background Blobs -->
     <div class="bg-blobs">
         <div class="blob blob-1"></div>
         <div class="blob blob-2"></div>
@@ -69,28 +136,44 @@ $myAppointments = $patient->consulterMesRendezVous($_SESSION['id']);
             <p class="text-muted fs-5">Schedule a consultation with our top specialists instantly.</p>
         </div>
 
+        <?php if ($error_msg): ?>
+            <div class="alert alert-danger shadow-sm rounded-4 mb-4 text-center">
+                <i class="bi bi-exclamation-circle me-2"></i> <?= htmlspecialchars($error_msg) ?>
+            </div>
+        <?php endif; ?>
+
         <div class="glass-card p-5 mb-5 animate-slide-up" style="animation-delay: 0.1s;">
             <form method="POST" action="rendezvous.php">
-                <div class="row g-4">
-                    <div class="col-md-5">
+                <div class="row g-4 align-items-end">
+                    <div class="col-md-4">
                         <label for="doctorSelect" class="form-label fw-bold brand-text">Select Specialist</label>
                         <select class="form-select bg-light border-0 py-3" id="doctorSelect" name="doctorSelect" required>
                             <option value="">Choose a doctor...</option>
                             <?php foreach($doctors as $doc): ?>
-                                <option value="<?= htmlspecialchars($doc['id']) ?>">Dr. <?= htmlspecialchars($doc['prenom'] ?? '') ?> <?= htmlspecialchars($doc['nom'] ?? '') ?> (<?= htmlspecialchars($doc['specialite'] ?? '') ?>)</option>
+                                <option value="<?= htmlspecialchars($doc['id']) ?>" <?= ($selected_doctorId == $doc['id']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($doc['nom'] ?? '') ?> (<?= htmlspecialchars($doc['specialite'] ?? '') ?>)
+                                </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-5">
-                        <label class="form-label fw-bold brand-text">Select Date & Time</label>
-                        <div class="d-flex gap-3">
-                            <input type="date" class="form-control bg-light border-0 py-3" id="dateSelect" name="dateSelect" required>
-                            <select class="form-select bg-light border-0 py-3" id="heureSelect" name="heureSelect" required>
-                            </select>
-                        </div>
+                    <div class="col-md-3">
+                        <label for="dateSelect" class="form-label fw-bold brand-text">Select Date</label>
+                        <input type="date" class="form-control bg-light border-0 py-3" id="dateSelect" name="dateSelect" value="<?= htmlspecialchars($selected_date ?? '') ?>" required>
                     </div>
-                    <div class="col-md-2 d-flex align-items-end">
-                        <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 shadow-sm">Confirm Booking</button>
+                    <div class="col-md-2">
+                        <button type="submit" name="action" value="check_availability" class="btn btn-outline-primary w-100 rounded-pill py-3 shadow-sm">Check Availability</button>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="heureSelect" class="form-label fw-bold brand-text">Select Time</label>
+                        <select class="form-select bg-light border-0 py-3" id="heureSelect" name="heureSelect" <?= empty($available_slots) ? 'disabled' : 'required' ?>>
+                            <option value="">Select a time...</option>
+                            <?php foreach($available_slots as $slot): ?>
+                                <option value="<?= htmlspecialchars($slot) ?>"><?= htmlspecialchars($slot) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-12 d-flex justify-content-end mt-4">
+                        <button type="submit" name="action" value="confirm_booking" class="btn btn-primary rounded-pill py-3 px-5 shadow-sm" <?= empty($available_slots) ? 'disabled' : '' ?>>Confirm Booking</button>
                     </div>
                 </div>
             </form>
@@ -114,14 +197,14 @@ $myAppointments = $patient->consulterMesRendezVous($_SESSION['id']);
                             <tr style="border-bottom: 1px solid rgba(11,59,95,0.05);">
                                 <td class="py-4 fw-medium text-secondary">
                                     <i class="bi bi-calendar3 me-2"></i> 
-                                    <?= htmlspecialchars($apt['date'] ?? '') ?> - <?= htmlspecialchars($apt['time'] ?? $apt['heure'] ?? '') ?>
+                                    <?= htmlspecialchars($apt['date'] ?? '') ?> - <?= htmlspecialchars($apt['time'] ?? '') ?>
                                 </td>
                                 <td class="py-4">
                                     <div class="d-flex align-items-center gap-3">
                                         <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; overflow: hidden;">
                                             <i class="bi bi-person-fill text-secondary fs-4"></i>
                                         </div>
-                                        <span class="fw-bold brand-text">Dr. <?= htmlspecialchars($apt['doctor_name'] ?? $apt['nom_medecin'] ?? 'Unknown') ?></span>
+                                        <span class="fw-bold brand-text"><?= htmlspecialchars($apt['nom_medecin'] ?? 'Unknown') ?></span>
                                     </div>
                                 </td>
                                 <?php
@@ -133,14 +216,20 @@ $myAppointments = $patient->consulterMesRendezVous($_SESSION['id']);
                                         $badgeClass = 'bg-success';
                                     } elseif ($statut === 'REFUSE') {
                                         $badgeClass = 'bg-danger';
+                                    } elseif ($statut === 'ANNULE') {
+                                        $badgeClass = 'bg-dark text-white';
                                     }
                                 ?>
                                 <td class="py-4">
                                     <span class="badge py-2 px-3 rounded-pill <?= $badgeClass ?>"><?= htmlspecialchars($statut) ?></span>
                                 </td>
                                 <td class="py-4 text-end">
-                                    <?php if($statut === 'EN_ATTENTE'): ?>
-                                    <button class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="showModal('Cancellation requested')">Cancel</button>
+                                    <?php if($statut === 'EN_ATTENTE' || $statut === 'VALIDE'): ?>
+                                    <form method="POST" action="rendezvous.php" class="d-inline">
+                                        <input type="hidden" name="action" value="cancel_booking">
+                                        <input type="hidden" name="rdv_id" value="<?= htmlspecialchars($apt['rdv_id']) ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="return confirm('Are you sure you want to cancel this appointment?');">Cancel</button>
+                                    </form>
                                     <?php else: ?>
                                     <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" disabled>Cancel</button>
                                     <?php endif; ?>
@@ -158,13 +247,12 @@ $myAppointments = $patient->consulterMesRendezVous($_SESSION['id']);
         </div>
     </div>
     
-    <!-- Custom Success Modal -->
     <div class="custom-modal-overlay" id="successModal">
         <div class="glass-card custom-modal">
             <div class="modal-icon" style="background: rgba(45, 212, 191, 0.2); color: var(--fresh-mint);"><i class="bi bi-check2-circle"></i></div>
-            <h4 class="fw-bold brand-text mb-3">Booking Requested!</h4>
-            <p class="text-muted mb-4" id="modalMessage">Your appointment request has been sent successfully to the doctor for validation.</p>
-            <button class="btn btn-primary px-5 rounded-pill" onclick="closeModal()">My Appointments</button>
+            <h4 class="fw-bold brand-text mb-3">Success!</h4>
+            <p class="text-muted mb-4" id="modalMessage">Operation completed successfully.</p>
+            <button class="btn btn-primary px-5 rounded-pill" onclick="closeModal()">Close</button>
         </div>
     </div>
 
