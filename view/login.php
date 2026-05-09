@@ -6,11 +6,12 @@ require_once '../controller/traitement.php';
 
 $cnx = $db; // Fix undefined $cnx since our database.php uses $db
 
-// Déjà connecté → rediriger
+// Déjà connecté → rediriger vers le bon tableau de bord
 if (isset($_SESSION['role'])) {
-    if ($_SESSION['role'] === 'ADMIN')       header("Location: admin_dashboard.php");
-    elseif ($_SESSION['role'] === 'MEDECIN') header("Location: doctor_dashboard.php");
-    else                                      header("Location: patient_dashboard.php");
+    if ($_SESSION['role'] === 'ADMIN')          header("Location: admin_dashboard.php");
+    elseif ($_SESSION['role'] === 'MEDECIN')    header("Location: doctor_dashboard.php");
+    elseif ($_SESSION['role'] === 'SECRETAIRE') header("Location: secretaire_dashboard.php");
+    else                                        header("Location: patient_dashboard.php");
     exit();
 }
 
@@ -26,12 +27,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['role']       = $user['role'];
         $_SESSION['specialite'] = $user['specialite'] ?? '';
 
+        // Routage après connexion réussie
         if ($user['role'] === 'ADMIN') {
             header("Location: admin_dashboard.php");
         } elseif ($user['role'] === 'MEDECIN') {
             header("Location: doctor_dashboard.php");
+        } elseif ($user['role'] === 'SECRETAIRE') {
+            header("Location: secretaire_dashboard.php");
         } else {
-            header("Location: patient_dashboard.php"); // Fallback to rendezvous.php if this doesn't exist
+            header("Location: patient_dashboard.php"); // Fallback pour les patients
         }
         exit();
     } else {
@@ -49,24 +53,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="sante-tunisie.css">
     <style>
-        body { height: 100vh; display: flex; align-items: center; justify-content: center; }
+        body { height: 100vh; display: flex; align-items: center; justify-content: center; position: relative; }
         .login-card { width: 100%; max-width: 480px; padding: 3rem; }
     </style>
 </head>
 <body>
+    <a href="dashboard.php" class="position-absolute top-0 start-0 m-4 btn btn-light rounded-pill shadow-sm fw-bold animate-slide-up" style="z-index: 10; color: var(--deep-medical);">
+        <i class="bi bi-arrow-left me-2"></i> Accueil
+    </a>
+
+    <div class="sahtek-transition">
+        <div class="glass-slash light-green"></div>
+        <div class="glass-slash dark-green"></div>
+    </div>
     <div class="bg-blobs">
         <div class="blob blob-1"></div>
         <div class="blob blob-2"></div>
         <div class="blob blob-3"></div>
     </div>
 
-    <div class="glass-card login-card text-center animate-slide-up">
+    <div class="glass-card login-card text-center animate-slide-up" style="animation-delay: 0.1s;">
         <div class="mx-auto mb-4 shadow-sm" style="width:80px;height:80px;border-radius:25px;background:white;color:var(--fresh-mint);display:flex;align-items:center;justify-content:center;font-size:2.5rem;border:2px solid rgba(45,212,191,0.2);">
             <i class="bi bi-heart-pulse-fill"></i>
         </div>
 
-        <h3 class="fw-bold brand-text mb-2">Welcome Back</h3>
-        <p class="text-muted mb-3">Sign in to access your medical dashboard.</p>
+        <h3 class="fw-bold brand-text mb-2">Bon retour !</h3>
+        <p class="text-muted mb-3">Connectez-vous pour accéder à votre espace.</p>
 
         <?php if ($error): ?>
             <div class="alert alert-danger text-start rounded-3 py-2 mb-3">
@@ -104,5 +116,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="sahtek-transition.js"></script>
 </body>
 </html>

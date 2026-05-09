@@ -1,75 +1,176 @@
+<?php
+session_start();
+
+// PREVENT BROWSER CACHING
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Cache-Control: post-check=0, pre-check=0", false);
+header("Pragma: no-cache");
+
+require_once '../config/database.php';
+
+// Security check
+if (!isset($_SESSION['id'])) {
+    header('Location: login.php');
+    exit();
+}
+
+$user_nom = $_SESSION['nom'] ?? 'Utilisateur';
+
+// Smart Routing for "Mon Espace" button
+$my_space_link = 'patient_dashboard.php';
+if (isset($_SESSION['role'])) {
+    if ($_SESSION['role'] === 'ADMIN') $my_space_link = 'admin_dashboard.php';
+    elseif ($_SESSION['role'] === 'MEDECIN') $my_space_link = 'doctor_dashboard.php';
+    elseif ($_SESSION['role'] === 'SECRETAIRE') $my_space_link = 'secretaire_dashboard.php';
+}
+?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chatbot | Sahtek</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Assistant IA | Sahtek</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="sante-tunisie.css">
     <style>
-        :root { --primary-blue: #0d6efd; }
-        body { background-color: #f8f9fa; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; flex-direction: column; height: 100vh; }
-        .navbar { background-color: white; box-shadow: 0 2px 4px rgba(0,0,0,.05); z-index: 1030; }
-        .navbar-brand { font-weight: 600; color: var(--primary-blue) !important; }
-        .chat-container { flex-grow: 1; overflow-y: auto; padding: 20px; padding-top: 100px; padding-bottom: 90px; }
-        .message-bubble { max-width: 75%; padding: 12px 18px; border-radius: 20px; margin-bottom: 15px; font-size: 0.95rem; }
-        .msg-bot { background-color: white; border: 1px solid #e9ecef; color: #333; border-bottom-left-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,.02); }
-        .msg-user { background-color: var(--primary-blue); color: white; border-bottom-right-radius: 4px; margin-left: auto; }
-        .chat-input-area { position: fixed; bottom: 0; width: 100%; background: white; padding: 15px; box-shadow: 0 -2px 10px rgba(0,0,0,.05); }
+        .chat-container { height: 70vh; display: flex; flex-direction: column; overflow: hidden; }
+        .chat-body { flex-grow: 1; overflow-y: auto; padding: 1.5rem; }
+        
+        .chat-bubble { max-width: 75%; padding: 1rem 1.2rem; border-radius: 20px; margin-bottom: 1rem; position: relative; font-size: 0.95rem; line-height: 1.5; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        
+        /* User Bubble - Deep Medical Blue */
+        .chat-bubble.user { background: var(--deep-medical); color: white; border-bottom-right-radius: 4px; align-self: flex-end; margin-left: auto; }
+        
+        /* Bot Bubble - Glassy Mint */
+        .chat-bubble.bot { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(45, 212, 191, 0.3); color: #333; border-bottom-left-radius: 4px; align-self: flex-start; margin-right: auto; }
+        
+        .chat-input-area { background: rgba(255, 255, 255, 0.5); backdrop-filter: blur(10px); border-top: 1px solid rgba(11, 59, 95, 0.1); }
+        
+        /* Custom Scrollbar for Chat */
+        .chat-body::-webkit-scrollbar { width: 6px; }
+        .chat-body::-webkit-scrollbar-track { background: transparent; }
+        .chat-body::-webkit-scrollbar-thumb { background: rgba(45, 212, 191, 0.5); border-radius: 10px; }
     </style>
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-light fixed-top">
-        <div class="container">
-            <a class="navbar-brand text-primary fw-bold d-flex align-items-center gap-2" href="patient_dashboard.php"><i class="bi bi-heart-pulse-fill"></i> Sahtek 🤖</a>
-        </div>
-    </nav>
-
-    <div class="container chat-container" id="chatBox">
-        <div class="message-bubble msg-bot">
-            Hello! I'm your virtual medical assistant. I can help you with general health inquiries or guide you on how to book an appointment. How can I assist you today?
-        </div>
+    <div class="sahtek-transition">
+        <div class="glass-slash light-green"></div>
+        <div class="glass-slash dark-green"></div>
+    </div>
+    
+    <div class="bg-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
     </div>
 
-    <div class="chat-input-area">
+    <nav class="navbar navbar-expand-lg glass-panel fixed-top px-3">
         <div class="container">
-            <form class="d-flex align-items-center" onsubmit="sendMessage(event)">
-                <input type="text" class="form-control rounded-pill me-2 px-4 py-2" id="messageInput" placeholder="Type your message here..." required>
-                <button type="submit" class="btn btn-primary rounded-circle" style="width: 45px; height: 45px;">
-                    ➤
-                </button>
-            </form>
+            <a class="navbar-brand fw-bold brand-text d-flex align-items-center gap-2" href="dashboard.php">
+                <i class="bi bi-heart-pulse-fill text-primary"></i> Sahtek
+            </a>
+            
+            <div class="d-flex align-items-center gap-3">
+                <span class="fw-bold brand-text me-2 d-none d-md-block">
+                    <i class="bi bi-person-circle text-primary me-1"></i> 
+                    <?= htmlspecialchars($user_nom) ?>
+                </span>
+                <a class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm" href="<?= $my_space_link ?>">
+                    <i class="bi bi-grid-1x2 me-1"></i> Mon Espace
+                </a>
+                <a class="btn btn-outline-danger btn-sm rounded-pill px-4" href="logout.php">Déconnexion</a>
+            </div>
+        </div>
+    </nav>
+    
+    <div style="margin-top: 100px;"></div>
+
+    <div class="container pb-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8 animate-slide-up">
+                
+                <div class="text-center mb-4">
+                    <div class="mx-auto mb-3 shadow-sm d-flex align-items-center justify-content-center" style="width: 70px; height: 70px; border-radius: 20px; background: rgba(45, 212, 191, 0.15); color: var(--fresh-mint); font-size: 2rem;">
+                        <i class="bi bi-robot"></i>
+                    </div>
+                    <h2 class="fw-bold brand-text">Assistant Médical IA</h2>
+                    <p class="text-muted">Un premier avis rapide et sécurisé, 24h/24.</p>
+                </div>
+
+                <div class="glass-card chat-container rounded-4 shadow-lg">
+                    <div class="p-3 border-bottom d-flex align-items-center gap-3" style="background: rgba(255,255,255,0.4);">
+                        <div class="position-relative">
+                            <i class="bi bi-robot fs-3 text-primary"></i>
+                            <span class="position-absolute bottom-0 start-100 translate-middle p-1 bg-success border border-light rounded-circle"></span>
+                        </div>
+                        <div>
+                            <h6 class="mb-0 fw-bold brand-text">Sahtek Bot</h6>
+                            <small class="text-success fw-medium">En ligne</small>
+                        </div>
+                    </div>
+
+                    <div class="chat-body d-flex flex-column" id="chatBox">
+                        <div class="chat-bubble bot">
+                            Bonjour <?= htmlspecialchars(explode(' ', $user_nom)[0]) ?> ! Je suis l'assistant virtuel de Sahtek. Comment puis-je vous aider aujourd'hui ?
+                        </div>
+                    </div>
+
+                    <div class="chat-input-area p-3">
+                        <form id="chatForm" class="d-flex gap-2">
+                            <input type="text" id="userInput" class="form-control bg-light border-0 py-3 px-4" placeholder="Décrivez vos symptômes ou posez une question..." style="border-radius: 30px;" autocomplete="off" required>
+                            <button type="submit" class="btn btn-primary rounded-circle shadow-sm d-flex align-items-center justify-content-center" style="width: 54px; height: 54px;">
+                                <i class="bi bi-send-fill fs-5"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="sahtek-transition.js"></script>
     <script>
-        function sendMessage(e) {
-            e.preventDefault();
-            const input = document.getElementById('messageInput');
-            const message = input.value.trim();
-            if(!message) return;
+        const chatForm = document.getElementById('chatForm');
+        const chatBox = document.getElementById('chatBox');
+        const userInput = document.getElementById('userInput');
 
-            const chatBox = document.getElementById('chatBox');
-            
-            // Add User Message
-            const userDiv = document.createElement('div');
-            userDiv.className = 'message-bubble msg-user';
-            userDiv.textContent = message;
-            chatBox.appendChild(userDiv);
-
-            input.value = '';
-            window.scrollTo(0, document.body.scrollHeight);
-
-            // TODO: Connect to backend logic for chatbot response
-            // Mock Bot Response
-            setTimeout(() => {
-                const botDiv = document.createElement('div');
-                botDiv.className = 'message-bubble msg-bot';
-                botDiv.innerHTML = 'I am a simple demo bot. You said: "<em>' + message + '</em>". To connect me to AI, update the backend API!';
-                chatBox.appendChild(botDiv);
-                window.scrollTo(0, document.body.scrollHeight);
-            }, 1000);
+        function appendMessage(sender, message) {
+            const bubble = document.createElement('div');
+            bubble.classList.add('chat-bubble', sender);
+            bubble.innerHTML = message; // Using innerHTML to allow bold tags for alerts
+            chatBox.appendChild(bubble);
+            chatBox.scrollTop = chatBox.scrollHeight;
         }
+
+        chatForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            // 1. Show User Message
+            appendMessage('user', message);
+            userInput.value = '';
+
+            // 2. Simulate Bot Typing Delay
+            setTimeout(() => {
+                let response = "Je comprends. Cependant, en tant qu'assistant virtuel, je ne peux pas établir de diagnostic médical précis. Je vous recommande de prendre rendez-vous avec un de nos médecins spécialistes.";
+                const lowerMessage = message.toLowerCase();
+
+                // 3. CLINICAL TRIAGE LOGIC (Red-Flag Detection)
+                if (lowerMessage.includes("douleur thoracique") || lowerMessage.includes("saignement") || lowerMessage.includes("urgence") || lowerMessage.includes("crise") || lowerMessage.includes("mal au coeur") || lowerMessage.includes("respirer")) {
+                    response = "⚠️ <strong class='text-danger'>ALERTE ROUGE :</strong> Vos symptômes nécessitent une attention immédiate. Veuillez cesser cette discussion et contacter le SAMU (190) ou vous rendre immédiatement aux urgences les plus proches.";
+                } else if (lowerMessage.includes("toux") || lowerMessage.includes("fievre") || lowerMessage.includes("fièvre")) {
+                    response = "Ces symptômes peuvent indiquer une infection virale. Reposez-vous, hydratez-vous bien. Si cela persiste plus de 3 jours, veuillez prendre rendez-vous avec un médecin généraliste via votre tableau de bord.";
+                } else if (lowerMessage.includes("rendez-vous") || lowerMessage.includes("rdv")) {
+                    response = "Vous pouvez planifier, modifier ou annuler vos rendez-vous directement depuis la section 'Mes Rendez-vous' de votre espace personnel.";
+                }
+
+                appendMessage('bot', response);
+            }, 800);
+        });
     </script>
 </body>
 </html>

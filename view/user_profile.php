@@ -156,7 +156,7 @@ function showErr(array $e, string $k): string {
             <a class="btn btn-outline-primary rounded-pill px-4" href="search_doctors.php">
                 <i class="bi bi-search me-2"></i>Trouver un médecin
             </a>
-            <a class="btn btn-outline-danger rounded-pill px-4" href="login.php">
+            <a class="btn btn-outline-danger rounded-pill px-4" href="logout.php">
                 <i class="bi bi-box-arrow-right me-2"></i>Déconnexion
             </a>
         </div>

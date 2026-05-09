@@ -1,334 +1,215 @@
 <?php
 session_start();
+
+// Display errors for debugging (Temporary)
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+
 require_once '../config/database.php';
-require_once '../controller/traitement.php';
 
-$cnx = $db; // Alias to match the functions in traitement.php
-
-// Guard : ADMIN seulement
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'ADMIN') {
-    header('Location: login.php');
-    exit();
+// 1. Fetch Platform Statistics (Users, Doctors, Patients)
+$stats = ['total' => 0, 'medecins' => 0, 'patients' => 0];
+try {
+    $stmt_stats = $db->query("SELECT role, COUNT(*) as count FROM utilisateurs GROUP BY role");
+    if ($stmt_stats) {
+        while ($row = $stmt_stats->fetch(PDO::FETCH_ASSOC)) {
+            $stats['total'] += $row['count'];
+            if (strtoupper($row['role']) === 'MEDECIN') $stats['medecins'] = $row['count'];
+            if (strtoupper($row['role']) === 'PATIENT') $stats['patients'] = $row['count'];
+        }
+    }
+} catch (Exception $e) {
+    // Silently ignore if table doesn't exist yet
 }
 
-// Flash messages
-$msg = $_GET['msg'] ?? '';
-
-// Recherche ou liste complète
-if (!empty($_GET['search'])) {
-    $Users = searchUsers($cnx, $_GET['search']);
-} else {
-    $Users = getAllUsers($cnx);
+// 2. Fetch all news/alerts
+$alertes = [];
+try {
+    $tableExists = $db->query("SHOW TABLES LIKE 'alertes'")->rowCount() > 0;
+    if ($tableExists) {
+        $stmt = $db->query("SELECT * FROM alertes ORDER BY date_creation DESC");
+        if ($stmt) {
+            $alertes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+    }
+} catch (Exception $e) {
+    // Silently ignore if table doesn't exist yet
 }
 
-$stats    = getStats($cnx);
-$adminNom = $_SESSION['nom'] ?? 'Admin';
+// 3. SMART ROUTING FOR LOGGED-IN USERS
+$my_space_link = 'login.php';
+if (isset($_SESSION['role'])) {
+    if ($_SESSION['role'] === 'ADMIN') $my_space_link = 'admin_dashboard.php';
+    elseif ($_SESSION['role'] === 'MEDECIN') $my_space_link = 'doctor_dashboard.php';
+    elseif ($_SESSION['role'] === 'SECRETAIRE') $my_space_link = 'secretaire_dashboard.php';
+    else $my_space_link = 'patient_dashboard.php';
+}
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard | Sahtek</title>
+    <title>Accueil | Sahtek</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="sante-tunisie.css">
+    <style>
+        /* NOUVEAU FOND : Image d'hôpital avec filtre de verre teinté en vert */
+        .hospital-bg {
+            position: fixed;
+            top: 0; 
+            left: 0; 
+            width: 100vw; 
+            height: 100vh;
+            /* Tu peux remplacer cette URL par une image locale, ex: url('../assets/img/hopital.jpg') */
+            background: url('https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?q=80&w=2053&auto=format&fit=crop') center/cover no-repeat;
+            z-index: -2;
+        }
+
+        .hospital-glass-overlay {
+            position: fixed;
+            top: 0; 
+            left: 0; 
+            width: 100vw; 
+            height: 100vh;
+            /* Dégradé de blanc translucide vers le vert Sahtek (fresh-mint) */
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(45, 212, 191, 0.45) 100%);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            z-index: -1;
+        }
+    </style>
 </head>
 <body>
+    <div class="hospital-bg"></div>
+    <div class="hospital-glass-overlay"></div>
+
+    <div class="sahtek-transition">
+        <div class="glass-slash light-green"></div>
+        <div class="glass-slash dark-green"></div>
+    </div>
+    
     <div class="bg-blobs">
         <div class="blob blob-1"></div>
         <div class="blob blob-2"></div>
         <div class="blob blob-3"></div>
     </div>
 
-    <nav class="sidebar glass-panel">
-        <a href="admin_dashboard.php" class="sidebar-brand fw-bold fs-4 text-decoration-none px-4 mb-4 brand-text d-flex align-items-center gap-2">
-            <i class="bi bi-heart-pulse-fill text-primary"></i> Sahtek
-        </a>
-
-        <div class="sidebar-profile">
-            <div class="profile-circle" style="background:linear-gradient(135deg,#111,#444);color:white;">
-                <?= strtoupper(substr($adminNom, 0, 2)) ?>
-            </div>
-            <div>
-                <h6 class="mb-0 fw-bold brand-text" style="font-size:.9rem;"><?= htmlspecialchars($adminNom) ?></h6>
-                <small class="text-muted" style="font-size:.75rem;">Administrateur</small>
-            </div>
-        </div>
-
-        <div class="nav flex-column flex-grow-1">
-            <a class="nav-link active" href="admin_dashboard.php"><i class="bi bi-grid-1x2"></i> Dashboard</a>
-            <a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#modalCreerMedecin">
-                <i class="bi bi-person-plus"></i> Ajouter Médecin
+    <nav class="navbar navbar-expand-lg glass-panel fixed-top px-3">
+        <div class="container">
+            <a class="navbar-brand fw-bold brand-text d-flex align-items-center gap-2" href="dashboard.php">
+                <i class="bi bi-heart-pulse-fill text-primary"></i> Sahtek
             </a>
-        </div>
-
-        <div class="nav flex-column mt-auto px-3">
-            <hr class="text-muted opacity-25">
-            <a class="nav-link" href="logout.php" style="color:#ff6b6b !important;">
-                <i class="bi bi-box-arrow-right"></i> Déconnexion
-            </a>
+            
+            <div class="d-flex align-items-center gap-3">
+                <?php if (isset($_SESSION['id'])): ?>
+                    <span class="fw-bold brand-text me-2 d-none d-md-block">
+                        <i class="bi bi-person-circle text-primary me-1"></i> 
+                        <?= htmlspecialchars($_SESSION['nom']) ?>
+                    </span>
+                    <a class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm" href="<?= $my_space_link ?>">
+                        <i class="bi bi-grid-1x2 me-1"></i> Mon Espace
+                    </a>
+                    <a class="btn btn-outline-danger btn-sm rounded-pill px-4" href="logout.php">Déconnexion</a>
+                <?php else: ?>
+                    <a class="btn btn-outline-primary btn-sm rounded-pill px-4" href="login.php">Connexion</a>
+                    <a class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm" href="register.php">S'inscrire</a>
+                <?php endif; ?>
+            </div>
         </div>
     </nav>
+    
+    <div style="margin-top: 100px;"></div>
 
-    <header class="dashboard-header glass-panel">
-        <h4 class="mb-0 fw-bold brand-text">Panneau Admin</h4>
-        <button class="btn btn-primary rounded-pill px-4 d-flex align-items-center gap-2"
-                data-bs-toggle="modal" data-bs-target="#modalCreerMedecin">
-            <i class="bi bi-person-plus"></i> Nouveau Médecin
-        </button>
-    </header>
+    <div class="container pb-5">
+        
+        <div class="mb-5 text-center animate-slide-up">
+            <div class="mx-auto mb-4 shadow-sm" style="width:90px;height:90px;border-radius:25px;background:white;color:var(--primary-blue);display:flex;align-items:center;justify-content:center;font-size:3rem;border:2px solid rgba(11, 59, 95, 0.1);">
+                <i class="bi bi-heart-pulse"></i>
+            </div>
+            <h1 class="fw-bold brand-text" style="font-size: 3rem;">Bienvenue sur Sahtek</h1>
+            <p class="text-muted fs-5 mb-5">La plateforme de gestion médicale nouvelle génération.</p>
 
-    <div class="main-content">
-        <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index:9999;">
-        <?php if ($msg === 'created'): ?>
-            <div class="toast text-bg-success border-0 show align-items-center">
-                <div class="d-flex"><div class="toast-body"><i class="bi bi-check-circle me-2"></i>Médecin créé avec succès.</div>
-                <button class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>
-            </div>
-        <?php elseif ($msg === 'email_exists'): ?>
-            <div class="toast text-bg-warning border-0 show align-items-center">
-                <div class="d-flex"><div class="toast-body"><i class="bi bi-exclamation-triangle me-2"></i>Cet email existe déjà.</div>
-                <button class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button></div>
-            </div>
-        <?php elseif ($msg === 'deleted'): ?>
-            <div class="toast text-bg-success border-0 show align-items-center">
-                <div class="d-flex"><div class="toast-body"><i class="bi bi-check-circle me-2"></i>Utilisateur supprimé.</div>
-                <button class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>
-            </div>
-        <?php elseif ($msg === 'self'): ?>
-            <div class="toast text-bg-warning border-0 show align-items-center">
-                <div class="d-flex"><div class="toast-body"><i class="bi bi-shield-exclamation me-2"></i>Vous ne pouvez pas vous supprimer.</div>
-                <button class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button></div>
-            </div>
-        <?php elseif ($msg === 'error'): ?>
-            <div class="toast text-bg-danger border-0 show align-items-center">
-                <div class="d-flex"><div class="toast-body"><i class="bi bi-x-circle me-2"></i>Une erreur est survenue.</div>
-                <button class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>
-            </div>
-        <?php endif; ?>
-        </div>
-
-        <div class="row g-4 mb-5 animate-slide-up">
-            <div class="col-md-3">
-                <div class="glass-card p-4 text-center">
-                    <h2 class="fw-bold brand-text mb-0"><?= $stats['total'] ?></h2>
-                    <p class="text-muted mb-0 fw-medium">Total Utilisateurs</p>
+            <div class="row justify-content-center g-4">
+                <div class="col-md-3">
+                    <div class="glass-card p-4 text-center">
+                        <h2 class="fw-bold brand-text mb-0" style="font-size: 2.5rem;"><?= $stats['total'] ?></h2>
+                        <p class="text-muted mb-0 fw-medium">Utilisateurs Inscrits</p>
+                    </div>
                 </div>
-            </div>
-            <div class="col-md-3">
-                <div class="glass-card p-4 text-center">
-                    <h2 class="fw-bold mb-0" style="color:var(--fresh-mint);"><?= $stats['medecins'] ?></h2>
-                    <p class="text-muted mb-0 fw-medium">Médecins</p>
+                <div class="col-md-3">
+                    <div class="glass-card p-4 text-center">
+                        <h2 class="fw-bold mb-0" style="color: var(--fresh-mint); font-size: 2.5rem;"><?= $stats['medecins'] ?></h2>
+                        <p class="text-muted mb-0 fw-medium">Médecins Spécialistes</p>
+                    </div>
                 </div>
-            </div>
-            <div class="col-md-3">
-                <div class="glass-card p-4 text-center">
-                    <h2 class="fw-bold mb-0" style="color:var(--warm-accent);"><?= $stats['patients'] ?></h2>
-                    <p class="text-muted mb-0 fw-medium">Patients</p>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="glass-card p-4 text-center">
-                    <h2 class="fw-bold mb-0" style="color:#6366f1;"><?= $stats['rdv'] ?></h2>
-                    <p class="text-muted mb-0 fw-medium">Rendez-vous</p>
+                <div class="col-md-3">
+                    <div class="glass-card p-4 text-center">
+                        <h2 class="fw-bold mb-0" style="color: var(--warm-accent); font-size: 2.5rem;"><?= $stats['patients'] ?></h2>
+                        <p class="text-muted mb-0 fw-medium">Patients Suivis</p>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="mb-4 animate-slide-up">
-            <h2 class="fw-bold brand-text">Gestion des Utilisateurs</h2>
-            <p class="text-muted fs-5">Gérez les comptes et les accès à la plateforme.</p>
+        <hr class="text-muted opacity-25 my-5">
+
+        <div class="mb-5 text-center animate-slide-up" style="animation-delay: 0.1s;">
+            <h2 class="fw-bold brand-text" style="font-size: 2.2rem;">Actualités du Réseau Santé</h2>
+            <p class="text-muted fs-5">Restez informé des alertes et de la disponibilité des équipements hospitaliers.</p>
         </div>
 
-        <form method="GET" class="mb-4 d-flex gap-2" style="max-width:420px;">
-            <input type="text" class="form-control rounded-pill" name="search"
-                   placeholder="Rechercher par nom ou email..."
-                   value="<?= htmlspecialchars($_GET['search'] ?? '') ?>">
-            <button class="btn btn-primary rounded-pill px-4" type="submit">
-                <i class="bi bi-search"></i>
-            </button>
-            <?php if (!empty($_GET['search'])): ?>
-                <a href="admin_dashboard.php" class="btn btn-outline-secondary rounded-pill px-3">✕</a>
-            <?php endif; ?>
-        </form>
-
-        <div class="glass-card p-4 animate-slide-up" style="animation-delay:.2s;">
-            <div class="table-responsive">
-                <table class="table table-borderless table-hover align-middle mb-0">
-                    <thead style="border-bottom:2px solid rgba(11,59,95,0.05);">
-                        <tr>
-                            <th class="text-muted fw-bold pb-3">ID</th>
-                            <th class="text-muted fw-bold pb-3">Nom</th>
-                            <th class="text-muted fw-bold pb-3">Email</th>
-                            <th class="text-muted fw-bold pb-3">Rôle</th>
-                            <th class="text-muted fw-bold pb-3">Info</th>
-                            <th class="text-end text-muted fw-bold pb-3">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    <?php foreach ($Users as $user): ?>
-                        <?php
-                            $bg = match($user->role) {
-                                'ADMIN'   => '#dc3545',
-                                'MEDECIN' => 'var(--deep-medical)',
-                                default   => '#6c757d'
-                            };
-                            $badgeStyle = match($user->role) {
-                                'ADMIN'   => 'background:rgba(220,53,69,0.1);color:#dc3545;',
-                                'MEDECIN' => 'background:rgba(45,212,191,0.15);color:#1bb3a0;',
-                                default   => 'background:rgba(11,59,95,0.08);color:var(--deep-medical);'
-                            };
-                            $icon = match($user->role) {
-                                'ADMIN'   => 'bi-shield-lock',
-                                'MEDECIN' => 'bi-heart-pulse',
-                                default   => 'bi-person'
-                            };
-                            $info = $user->specialite ?: ($user->telephone ?: '—');
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <?php if (empty($alertes)): ?>
+                    <div class="glass-card p-5 text-center animate-slide-up" style="animation-delay: 0.2s;">
+                        <div class="icon-circle mb-3 mx-auto" style="width: 80px; height: 80px; border-radius: 20px; background: rgba(11, 59, 95, 0.05); color: var(--deep-medical); display: flex; align-items: center; justify-content: center; font-size: 2rem;">
+                            <i class="bi bi-info-circle"></i>
+                        </div>
+                        <h4 class="fw-bold brand-text">Aucune actualité récente</h4>
+                        <p class="text-muted">Tout fonctionne normalement dans le réseau hospitalier.</p>
+                    </div>
+                <?php else: ?>
+                    <?php foreach ($alertes as $index => $alerte): ?>
+                        <?php 
+                            $bg_color = "rgba(45, 212, 191, 0.1)";
+                            $border_color = "var(--fresh-mint)";
+                            $icon = "bi-info-circle-fill text-primary";
+                            
+                            if ($alerte['type_alerte'] === 'URGENCE' || $alerte['type_alerte'] === 'PANNE_EQUIPEMENT') {
+                                $bg_color = "rgba(220, 53, 69, 0.08)";
+                                $border_color = "#dc3545";
+                                $icon = "bi-exclamation-triangle-fill text-danger";
+                            } elseif ($alerte['type_alerte'] === 'INFO') {
+                                $bg_color = "rgba(255, 179, 71, 0.1)";
+                                $border_color = "var(--warm-accent)";
+                                $icon = "bi-broadcast text-warning";
+                            }
+                            
+                            $delay = 0.2 + ($index * 0.1); 
                         ?>
-                        <tr style="border-bottom:1px solid rgba(11,59,95,0.05);">
-                            <td class="py-4"><span class="text-secondary fw-semibold">#<?= $user->id ?></span></td>
-                            <td class="py-4">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold"
-                                         style="width:40px;height:40px;min-width:40px;background:<?= $bg ?>;">
-                                        <?= strtoupper(substr($user->nom, 0, 2)) ?>
+                        <div class="glass-card p-4 mb-4 animate-slide-up" style="border-left: 5px solid <?= $border_color ?>; animation-delay: <?= $delay ?>s;">
+                            <div class="d-flex gap-3">
+                                <div class="mt-1"><i class="bi <?= $icon ?> fs-3"></i></div>
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <h5 class="fw-bold brand-text mb-0"><?= htmlspecialchars($alerte['titre'] ?? 'Alerte Hospitalière') ?></h5>
+                                        <span class="badge bg-light text-muted border"><?= date('d/m/Y à H:i', strtotime($alerte['date_creation'])) ?></span>
                                     </div>
-                                    <span class="fw-bold brand-text"><?= htmlspecialchars($user->nom) ?></span>
+                                    <p class="text-muted mb-0" style="line-height: 1.6; font-size: 1.05rem;">
+                                        <?= nl2br(htmlspecialchars($alerte['message'])) ?>
+                                    </p>
                                 </div>
-                            </td>
-                            <td class="text-muted py-4"><?= htmlspecialchars($user->email) ?></td>
-                            <td class="py-4">
-                                <span class="badge px-3 py-2 rounded-pill" style="<?= $badgeStyle ?>">
-                                    <i class="bi <?= $icon ?> me-1"></i><?= $user->role ?>
-                                </span>
-                            </td>
-                            <td class="text-muted py-4"><?= htmlspecialchars($info) ?></td>
-                            <td class="text-end py-4">
-                                <?php if ($user->id !== (int)$_SESSION['id']): ?>
-                                    <button class="btn btn-sm btn-outline-danger rounded-circle"
-                                            style="width:34px;height:34px;padding:0;"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#modalDelete<?= $user->id ?>">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                <?php else: ?>
-                                    <button class="btn btn-sm rounded-circle" disabled
-                                            style="width:34px;height:34px;padding:0;background:#f8f9fa;border:1px solid #eaeaea;color:#ccc;">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
+                            </div>
+                        </div>
                     <?php endforeach; ?>
-                    <?php if (empty($Users)): ?>
-                        <tr><td colspan="6" class="text-center py-5 text-muted">Aucun utilisateur trouvé.</td></tr>
-                    <?php endif; ?>
-                    </tbody>
-                </table>
+                <?php endif; ?>
             </div>
         </div>
-    </div>
-
-    <?php foreach ($Users as $user): ?>
-    <?php if ($user->id !== (int)$_SESSION['id']): ?>
-    <div class="modal fade" id="modalDelete<?= $user->id ?>" tabindex="-1">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content glass-card border-0 shadow-lg">
-          <div class="modal-header border-0">
-            <h5 class="modal-title fw-bold brand-text">
-                <i class="bi bi-exclamation-triangle text-danger me-2"></i>Confirmer la suppression
-            </h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body text-center py-3">
-            <p class="mb-1">Voulez-vous vraiment supprimer</p>
-            <p class="fw-bold brand-text fs-5"><?= htmlspecialchars($user->nom) ?></p>
-            <small class="text-muted">Cette action est irréversible.</small>
-          </div>
-          <div class="modal-footer border-0">
-            <button class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
-            <a href="../controller/Delete_user.php?idu=<?= $user->id ?>"
-               class="btn btn-danger rounded-pill px-4">
-                <i class="bi bi-trash me-1"></i>Supprimer
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
-    <?php endif; ?>
-    <?php endforeach; ?>
-
-    <div class="modal fade" id="modalCreerMedecin" tabindex="-1">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content glass-card border-0 shadow-lg">
-          <div class="modal-header border-0">
-            <h5 class="modal-title fw-bold brand-text">
-                <i class="bi bi-person-plus text-primary me-2"></i>Créer un compte Médecin
-            </h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <form action="../controller/Create_medecin.php" method="POST">
-              <div class="mb-3">
-                <label class="form-label fw-semibold">Nom complet</label>
-                <input type="text" name="nom" class="form-control bg-light border-0" style="border-radius:12px;"
-                       placeholder="Dr. Prénom Nom" required>
-              </div>
-              <div class="mb-3">
-                <label class="form-label fw-semibold">Email</label>
-                <input type="email" name="email" class="form-control bg-light border-0" style="border-radius:12px;"
-                       placeholder="dr@sahtek.tn" required>
-              </div>
-              <div class="mb-3">
-                <label class="form-label fw-semibold">Mot de passe</label>
-                <input type="password" name="password" class="form-control bg-light border-0" style="border-radius:12px;"
-                       placeholder="Min. 8 caractères" required minlength="8">
-              </div>
-              <div class="mb-3">
-                <label class="form-label fw-semibold">Spécialité</label>
-                <select name="specialite" class="form-select bg-light border-0" style="border-radius:12px;">
-                    <option>Cardiologie</option>
-                    <option>Neurologie</option>
-                    <option>Pédiatrie</option>
-                    <option>Dermatologie</option>
-                    <option>Généraliste</option>
-                    <option>Gynécologie</option>
-                    <option>Orthopédie</option>
-                    <option>Ophtalmologie</option>
-                    <option>Psychiatrie</option>
-                </select>
-              </div>
-              <div class="mb-4">
-                <label class="form-label fw-semibold">Poste <span class="text-muted fw-normal">(optionnel)</span></label>
-                <input type="text" name="poste" class="form-control bg-light border-0" style="border-radius:12px;"
-                       placeholder="Chef de service...">
-              </div>
-              <div class="d-flex gap-2 justify-content-end">
-                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4">
-                    <i class="bi bi-check-circle me-1"></i>Créer le compte
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        setTimeout(() => {
-            document.querySelectorAll('.toast').forEach(t => {
-                bootstrap.Toast.getOrCreateInstance(t).hide();
-            });
-        }, 4000);
-
-        if (window.history.replaceState && window.location.search.includes('msg')) {
-            const url = new URL(window.location);
-            url.searchParams.delete('msg');
-            window.history.replaceState({}, '', url.pathname + (url.searchParams.toString() ? '?' + url.searchParams : ''));
-        }
-    </script>
+    <script src="sahtek-transition.js"></script>
 </body>
 </html>

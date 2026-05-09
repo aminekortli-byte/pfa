@@ -35,6 +35,10 @@ $adminNom = $_SESSION['nom'] ?? 'Admin';
     <link rel="stylesheet" href="sante-tunisie.css">
 </head>
 <body>
+    <div class="sahtek-transition">
+        <div class="glass-slash light-green"></div>
+        <div class="glass-slash dark-green"></div>
+    </div>
     <div class="bg-blobs">
         <div class="blob blob-1"></div>
         <div class="blob blob-2"></div>
@@ -330,5 +334,6 @@ $adminNom = $_SESSION['nom'] ?? 'Admin';
             window.history.replaceState({}, '', url.pathname + (url.searchParams.toString() ? '?' + url.searchParams : ''));
         }
     </script>
+    <script src="sahtek-transition.js"></script>
 </body>
 </html>

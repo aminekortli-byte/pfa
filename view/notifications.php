@@ -1,148 +1,169 @@
 <?php
 session_start();
 
-if (!isset($_SESSION['id'])) {
-    header("Location: login.php");
-    exit();
-}
+// PREVENT BROWSER CACHING
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Cache-Control: post-check=0, pre-check=0", false);
+header("Pragma: no-cache");
 
 require_once '../config/database.php';
 
-$user_id = $_SESSION['id'];
-
-// --- DYNAMIC BACK BUTTON LOGIC ---
-$fallback_dashboard = ($_SESSION['role'] === 'MEDECIN') ? 'doctor_dashboard.php' : 'patient_dashboard.php';
-$previous_page = $_SERVER['HTTP_REFERER'] ?? $fallback_dashboard;
-
-// --- STRICT PHP POSTBACK LOGIC (NO AJAX ALLOWED) ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
-
-    if ($action === 'mark_read') {
-        $notif_id = $_POST['notif_id'] ?? null;
-        if ($notif_id) {
-            $stmt = $db->prepare("UPDATE notifications SET lu = 1 WHERE id = :id AND utilisateur_id = :uid");
-            $stmt->execute([':id' => $notif_id, ':uid' => $user_id]);
-        }
-    } elseif ($action === 'mark_all_read') {
-        $stmt = $db->prepare("UPDATE notifications SET lu = 1 WHERE utilisateur_id = :uid");
-        $stmt->execute([':uid' => $user_id]);
-    }
-    
-    // Redirect to the same page to prevent the browser from asking "Confirm Form Resubmission" on refresh
-    header("Location: notifications.php");
+if (!isset($_SESSION['id'])) {
+    header('Location: login.php');
     exit();
 }
 
-// --- FETCH DATA ---
-$stmt_notifs = $db->prepare("SELECT * FROM notifications WHERE utilisateur_id = :uid ORDER BY date DESC");
-$stmt_notifs->execute([':uid' => $user_id]);
-$notifications = $stmt_notifs->fetchAll(PDO::FETCH_ASSOC);
+$user_id = $_SESSION['id'];
+$user_nom = $_SESSION['nom'] ?? 'Utilisateur';
 
-// Calculate unread count
-$unread_count = 0;
-foreach ($notifications as $n) {
-    if ($n['lu'] == 0) {
-        $unread_count++;
+// Mark as read logic
+if (isset($_GET['mark_read'])) {
+    try {
+        $stmt = $db->prepare("UPDATE notifications SET lu = 1 WHERE utilisateur_id = :uid");
+        $stmt->execute([':uid' => $user_id]);
+        header("Location: notifications.php");
+        exit();
+    } catch (PDOException $e) {
+        // Silently handle if table/column isn't ready
     }
+}
+
+// Fetch Notifications safely
+$notifications = [];
+try {
+    // Check if table exists
+    $tableExists = $db->query("SHOW TABLES LIKE 'notifications'")->rowCount() > 0;
+    if ($tableExists) {
+        // Ordering by ID descending (or date if you have it)
+        $stmt = $db->prepare("SELECT * FROM notifications WHERE utilisateur_id = :uid ORDER BY id DESC LIMIT 50");
+        $stmt->execute([':uid' => $user_id]);
+        $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (PDOException $e) {
+    // Fallback if table structure is missing
+}
+
+// Smart Routing
+$my_space_link = 'patient_dashboard.php';
+if (isset($_SESSION['role'])) {
+    if ($_SESSION['role'] === 'ADMIN') $my_space_link = 'admin_dashboard.php';
+    elseif ($_SESSION['role'] === 'MEDECIN') $my_space_link = 'doctor_dashboard.php';
+    elseif ($_SESSION['role'] === 'SECRETAIRE') $my_space_link = 'secretaire_dashboard.php';
 }
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Notifications | Sahtek</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <style>
-        :root { --primary-blue: #0d6efd; }
-        body { background-color: #f8f9fa; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        .navbar { background-color: white; box-shadow: 0 2px 4px rgba(0,0,0,.05); }
-        .navbar-brand { font-weight: 600; color: var(--primary-blue) !important; }
-        .notification-card { border: none; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0,0,0,.02); transition: background-color 0.2s;}
-        .unread { background-color: #f1f8ff; border-left: 4px solid var(--primary-blue); border-top-left-radius: 0; border-bottom-left-radius: 0; }
-    </style>
+    <link rel="stylesheet" href="sante-tunisie.css">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-light fixed-top">
+    <div class="sahtek-transition">
+        <div class="glass-slash light-green"></div>
+        <div class="glass-slash dark-green"></div>
+    </div>
+    
+    <div class="bg-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <nav class="navbar navbar-expand-lg glass-panel fixed-top px-3">
         <div class="container">
+            <a class="navbar-brand fw-bold brand-text d-flex align-items-center gap-2" href="dashboard.php">
+                <i class="bi bi-heart-pulse-fill text-primary"></i> Sahtek
+            </a>
+            
             <div class="d-flex align-items-center gap-3">
-                <a href="<?= htmlspecialchars($previous_page, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-light border-0 shadow-sm rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
-                    <i class="bi bi-arrow-left text-secondary fs-5"></i>
+                <span class="fw-bold brand-text me-2 d-none d-md-block">
+                    <i class="bi bi-person-circle text-primary me-1"></i> 
+                    <?= htmlspecialchars($user_nom) ?>
+                </span>
+                <a class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm" href="<?= $my_space_link ?>">
+                    <i class="bi bi-grid-1x2 me-1"></i> Mon Espace
                 </a>
-                
-                <a class="navbar-brand text-primary fw-bold d-flex align-items-center gap-2 m-0" href="<?= $fallback_dashboard ?>">
-                    <i class="bi bi-heart-pulse-fill"></i> Sahtek
-                </a>
-            </div>
-            <div class="d-flex align-items-center">
-                <a class="btn btn-outline-danger btn-sm rounded-pill px-4" href="login.php">Logout</a>
+                <a class="btn btn-outline-danger btn-sm rounded-pill px-4" href="logout.php">Déconnexion</a>
             </div>
         </div>
     </nav>
-    <div style="margin-top: 100px;"></div>
+    
+    <div style="margin-top: 120px;"></div>
 
-    <div class="container" style="max-width: 800px;">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2 class="fw-bold">
-                Notifications 
-                <?php if ($unread_count > 0): ?>
-                    <span class="badge bg-danger rounded-pill fs-6 align-middle"><?= $unread_count ?> unread</span>
-                <?php else: ?>
-                    <span class="badge bg-secondary rounded-pill fs-6 align-middle">0 unread</span>
-                <?php endif; ?>
-            </h2>
-            
-            <?php if ($unread_count > 0): ?>
-                <form method="POST" class="m-0">
-                    <input type="hidden" name="action" value="mark_all_read">
-                    <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill">Mark all as read</button>
-                </form>
-            <?php else: ?>
-                <button class="btn btn-outline-secondary btn-sm rounded-pill" disabled>Mark all as read</button>
-            <?php endif; ?>
-        </div>
-
-        <div id="notificationsContainer">
-            <?php if (empty($notifications)): ?>
-                <div class="text-center text-muted p-5 bg-white rounded-4 shadow-sm">
-                    <i class="bi bi-bell-slash fs-1 mb-3 d-block"></i>
-                    <h5>No notifications yet</h5>
-                    <p>When you have updates about your appointments, they will appear here.</p>
+    <div class="container pb-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                
+                <div class="d-flex justify-content-between align-items-center mb-4 animate-slide-up">
+                    <h2 class="fw-bold brand-text mb-0">Vos Notifications</h2>
+                    <?php if (!empty($notifications)): ?>
+                        <a href="?mark_read=true" class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-sm">
+                            <i class="bi bi-check2-all me-1"></i> Tout marquer comme lu
+                        </a>
+                    <?php endif; ?>
                 </div>
-            <?php else: ?>
-                <?php foreach ($notifications as $n): ?>
-                    <?php 
-                        $title = "Notification";
-                        if ($n['type'] === 'DEMANDE_RENDEZ_VOUS') $title = "Demande de Rendez-vous";
-                        if ($n['type'] === 'RENDEZ_VOUS_ACCEPTE') $title = "Rendez-vous Confirmé";
-                        if ($n['type'] === 'RENDEZ_VOUS_REFUSE') $title = "Rendez-vous Refusé";
-                        
-                        $is_unread = ($n['lu'] == 0);
-                    ?>
-                    <div class="card p-3 notification-card <?= $is_unread ? 'unread' : '' ?> d-flex flex-row align-items-center justify-content-between">
-                        <div>
-                            <h6 class="fw-bold mb-1"><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></h6>
-                            <p class="text-muted small mb-0"><?= htmlspecialchars($n['message'], ENT_QUOTES, 'UTF-8') ?></p>
-                            <small class="text-muted" style="font-size: 0.7rem;">
-                                <?= date('d M Y, H:i', strtotime($n['date'])) ?>
-                            </small>
+
+                <div class="glass-card p-4 animate-slide-up" style="animation-delay: 0.1s;">
+                    <?php if (empty($notifications)): ?>
+                        <div class="text-center py-5">
+                            <div class="icon-circle mb-3 mx-auto" style="width: 80px; height: 80px; border-radius: 20px; background: rgba(11, 59, 95, 0.05); color: var(--deep-medical); display: flex; align-items: center; justify-content: center; font-size: 2rem;">
+                                <i class="bi bi-bell-slash"></i>
+                            </div>
+                            <h5 class="fw-bold brand-text">Aucune notification</h5>
+                            <p class="text-muted">Vous êtes à jour !</p>
                         </div>
-                        
-                        <?php if ($is_unread): ?>
-                            <form method="POST" class="m-0">
-                                <input type="hidden" name="action" value="mark_read">
-                                <input type="hidden" name="notif_id" value="<?= htmlspecialchars($n['id'], ENT_QUOTES, 'UTF-8') ?>">
-                                <button type="submit" class="btn btn-sm btn-light rounded-pill">Mark read</button>
-                            </form>
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
+                    <?php else: ?>
+                        <div class="list-group list-group-flush">
+                            <?php foreach ($notifications as $notif): ?>
+                                <?php 
+                                    // Parse styling based on Notification Type/Content
+                                    $is_unread = isset($notif['lu']) && $notif['lu'] == 0;
+                                    $bg_style = $is_unread ? 'background: rgba(45, 212, 191, 0.08); border-left: 4px solid var(--fresh-mint);' : 'background: transparent; border-left: 4px solid transparent;';
+                                    
+                                    $msg_lower = strtolower($notif['message']);
+                                    $icon = "bi-bell text-primary";
+                                    $icon_bg = "rgba(11, 59, 95, 0.1)";
+                                    
+                                    if (strpos($msg_lower, 'accept') !== false || strpos($msg_lower, 'valid') !== false) {
+                                        $icon = "bi-check-circle-fill text-success";
+                                        $icon_bg = "rgba(40, 167, 69, 0.15)";
+                                    } elseif (strpos($msg_lower, 'refus') !== false || strpos($msg_lower, 'annul') !== false) {
+                                        $icon = "bi-x-circle-fill text-danger";
+                                        $icon_bg = "rgba(220, 53, 69, 0.15)";
+                                    } elseif (strpos($msg_lower, 'urgence') !== false) {
+                                        $icon = "bi-exclamation-triangle-fill text-warning";
+                                        $icon_bg = "rgba(255, 179, 71, 0.15)";
+                                    }
+                                ?>
+                                <div class="list-group-item px-3 py-3 mb-2 rounded-3 border-0 transition-hover" style="<?= $bg_style ?>">
+                                    <div class="d-flex gap-3 align-items-center">
+                                        <div class="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0" style="width: 45px; height: 45px; background: <?= $icon_bg ?>;">
+                                            <i class="bi <?= $icon ?> fs-5"></i>
+                                        </div>
+                                        <div class="flex-grow-1">
+                                            <p class="mb-1 text-dark <?= $is_unread ? 'fw-bold' : 'fw-normal' ?>">
+                                                <?= htmlspecialchars($notif['message']) ?>
+                                            </p>
+                                        </div>
+                                        <?php if ($is_unread): ?>
+                                            <span class="badge bg-primary rounded-pill flex-shrink-0">Nouveau</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+            </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="sahtek-transition.js"></script>
 </body>
 </html>
