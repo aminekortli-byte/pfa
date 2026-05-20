@@ -3,9 +3,11 @@
 :root {
     --deep-medical: #0b3b5f;
     --fresh-mint: #2dd4bf;
-    --warm-accent: #ffb347;
+    --warm-accent: #f59e0b;
     --surface: #f0fafa;
     --soft-sky: #e0f2fe;
+    --danger-red: #dc2626;
+    --sahtek-shadow: 0 14px 30px rgba(11, 59, 95, 0.14);
 }
 
 body {
@@ -51,30 +53,63 @@ h1, h2, h3, h4, h5, h6, .brand-text {
     font-family: 'Outfit', sans-serif;
 }
 
-.btn-primary, .bg-primary {
-    background-color: var(--fresh-mint) !important;
-    border-color: var(--fresh-mint) !important;
-    color: var(--deep-medical) !important;
+.btn-primary,
+.btn-purple,
+.btn-mint,
+.bg-primary {
+    background: linear-gradient(135deg, var(--deep-medical), var(--fresh-mint)) !important;
+    border-color: transparent !important;
+    color: #fff !important;
     font-weight: 600;
+    box-shadow: var(--sahtek-shadow);
 }
 
-.btn-primary:hover {
-    background-color: #26b5a3 !important;
-    border-color: #26b5a3 !important;
+.btn-primary:hover,
+.btn-purple:hover,
+.btn-mint:hover {
+    background: linear-gradient(135deg, #082b45, #1bb3a0) !important;
+    border-color: transparent !important;
+    color: #fff !important;
+    transform: translateY(-1px);
 }
 
 .btn-outline-primary {
-    border-color: var(--fresh-mint);
-    color: var(--fresh-mint);
+    border-color: rgba(45, 212, 191, 0.65) !important;
+    color: var(--deep-medical) !important;
+    background: rgba(255, 255, 255, 0.56) !important;
+    font-weight: 600;
 }
 
 .btn-outline-primary:hover {
-    background-color: var(--fresh-mint);
-    color: var(--deep-medical);
+    background: rgba(45, 212, 191, 0.16) !important;
+    border-color: var(--fresh-mint) !important;
+    color: var(--deep-medical) !important;
+    transform: translateY(-1px);
 }
 
 .text-primary {
     color: var(--fresh-mint) !important;
+}
+
+.bg-primary-subtle {
+    background-color: rgba(45, 212, 191, 0.15) !important;
+}
+
+.border-primary-subtle {
+    border-color: rgba(45, 212, 191, 0.28) !important;
+}
+
+.btn-outline-danger {
+    color: var(--danger-red) !important;
+    border-color: rgba(220, 38, 38, 0.35) !important;
+    background: rgba(255, 255, 255, 0.56) !important;
+    font-weight: 600;
+}
+
+.btn-outline-danger:hover {
+    background: rgba(220, 38, 38, 0.09) !important;
+    color: var(--danger-red) !important;
+    border-color: rgba(220, 38, 38, 0.45) !important;
 }
 
 /* Organic Background Blobs */

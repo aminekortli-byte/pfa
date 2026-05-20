@@ -1,46 +1,108 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const transitionContainer = document.querySelector('.sahtek-transition');
-    
-    // Si la page n'a pas la div de transition, on arrête le script pour éviter les erreurs
-    if (!transitionContainer) return;
+    const transitionContainer = document.querySelector(".sahtek-transition");
 
-    // 1. Animation d'entrée (Quand la nouvelle page charge)
-    document.body.classList.add('is-entering');
-    setTimeout(() => {
-        document.body.classList.remove('is-entering');
-        document.body.classList.add('reset-position');
-        void transitionContainer.offsetWidth; // Force le navigateur à recalculer l'affichage
-        document.body.classList.remove('reset-position');
-    }, 800);
+    const tabCountKey = "sahtekOpenTabs";
+    const tabRegisteredKey = "sahtekTabRegistered";
+    let internalPageChange = false;
 
-    // 2. Interception des clics (Animation de sortie)
-    const internalLinks = document.querySelectorAll('a[href]:not([target="_blank"])');
-    internalLinks.forEach(link => {
-        link.addEventListener('click', (e) => {
-            const href = link.getAttribute('href');
-            
-            // Ignorer les ancres, emails, et liens JS
-            if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('javascript:')) return;
+    function readOpenTabs() {
+        const value = Number.parseInt(localStorage.getItem(tabCountKey) || "0", 10);
+        return Number.isFinite(value) && value > 0 ? value : 0;
+    }
 
-            e.preventDefault(); // Empêcher le changement de page immédiat
-            document.body.classList.add('is-leaving'); // Lancer le sweep
+    function registerTab() {
+        if (sessionStorage.getItem(tabRegisteredKey) === "1") return;
+        localStorage.setItem(tabCountKey, String(readOpenTabs() + 1));
+        sessionStorage.setItem(tabRegisteredKey, "1");
+    }
 
-            // Attendre que l'animation finisse (650ms) avant de changer de page
+    function releaseTab() {
+        if (sessionStorage.getItem(tabRegisteredKey) !== "1") return false;
+        const remaining = Math.max(0, readOpenTabs() - 1);
+        if (remaining === 0) {
+            localStorage.removeItem(tabCountKey);
+        } else {
+            localStorage.setItem(tabCountKey, String(remaining));
+        }
+        sessionStorage.removeItem(tabRegisteredKey);
+        return remaining === 0;
+    }
+
+    registerTab();
+
+    const shouldEnter = sessionStorage.getItem("sahtekPageTransition") === "1";
+    sessionStorage.removeItem("sahtekPageTransition");
+
+    if (transitionContainer && shouldEnter) {
+        document.body.classList.add("is-entering");
+        setTimeout(() => {
+            document.body.classList.remove("is-entering");
+            document.body.classList.add("reset-position");
+            void transitionContainer.offsetWidth;
+            document.body.classList.remove("reset-position");
+        }, 800);
+    }
+
+    function isRealPageNavigation(link, event) {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return false;
+        }
+
+        if (link.target && link.target !== "_self") return false;
+        if (link.hasAttribute("download")) return false;
+        if (link.dataset.noTransition !== undefined) return false;
+        if (link.hasAttribute("data-bs-toggle") || link.closest("[data-bs-toggle]")) return false;
+
+        const href = link.getAttribute("href");
+        if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:") || href.startsWith("javascript:")) {
+            return false;
+        }
+
+        let targetUrl;
+        try {
+            targetUrl = new URL(href, window.location.href);
+        } catch (_) {
+            return false;
+        }
+
+        if (targetUrl.origin !== window.location.origin) return false;
+        if (targetUrl.pathname === window.location.pathname) return false;
+        if (!targetUrl.pathname.toLowerCase().endsWith(".php")) return false;
+
+        return true;
+    }
+
+    document.querySelectorAll("a[href]").forEach((link) => {
+        link.addEventListener("click", (event) => {
+            if (!isRealPageNavigation(link, event)) return;
+
+            internalPageChange = true;
+            if (!transitionContainer) return;
+
+            event.preventDefault();
+            sessionStorage.setItem("sahtekPageTransition", "1");
+            document.body.classList.add("is-leaving");
+
             setTimeout(() => {
-                window.location.href = href;
+                window.location.href = link.href;
             }, 650);
         });
     });
-        // FIX BFCache (Back-Forward Cache) Issue
-// When the user clicks the browser's 'Back' button, remove the 'is-leaving' class
-    window.addEventListener('pageshow', (event) => {
-    // If the page is loaded from the browser's history cache
-        if (event.persisted) {
-            document.body.classList.remove('is-leaving');
-        } else {
-        // Fallback for older browsers
-            document.body.classList.remove('is-leaving');
+
+    document.querySelectorAll("form").forEach((form) => {
+        form.addEventListener("submit", () => {
+            internalPageChange = true;
+        });
+    });
+
+    window.addEventListener("pagehide", (event) => {
+        if (event.persisted || internalPageChange) return;
+        if (releaseTab() && navigator.sendBeacon) {
+            navigator.sendBeacon("session_close.php");
         }
     });
 
+    window.addEventListener("pageshow", () => {
+        document.body.classList.remove("is-leaving");
+    });
 });

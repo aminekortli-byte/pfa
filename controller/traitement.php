@@ -2,7 +2,6 @@
 include_once __DIR__ . "/../config/database.php";
 include_once __DIR__ . "/../model/Utilisateur.php";
 
-// ── Connexion ────────────────────────────────────────────────
 function ConnectUser($cnx, $data) {
     $req = $cnx->prepare("SELECT * FROM utilisateurs WHERE email = :email LIMIT 1");
     $req->execute([':email' => $data['email']]);
@@ -14,7 +13,6 @@ function ConnectUser($cnx, $data) {
     return false;
 }
 
-// ── Créer médecin (Réservé à l'Admin) ────────────────────────
 function AddMedecin($cnx, $data) {
     $check = $cnx->prepare("SELECT id FROM utilisateurs WHERE email = :email");
     $check->execute([':email' => $data['email']]);
@@ -25,6 +23,7 @@ function AddMedecin($cnx, $data) {
         "INSERT INTO utilisateurs (nom, email, mot_de_passe, role, specialite, poste)
          VALUES (:nom, :email, :pwd, 'MEDECIN', :spe, :poste)"
     );
+    
     $ok = $req->execute([
         ':nom'   => trim($data['nom'] ?? ''),
         ':email' => trim($data['email'] ?? ''),
@@ -32,10 +31,9 @@ function AddMedecin($cnx, $data) {
         ':spe'   => $data['specialite'] ?? 'Généraliste',
         ':poste' => $data['poste'] ?? null,
     ]);
-    return $ok ? true : false;
+    return $ok;
 }
 
-// ── Liste tous les utilisateurs (Pour Dashboard Admin) ───────
 function getAllUsers($cnx) {
     $req = $cnx->query("SELECT * FROM utilisateurs ORDER BY id DESC");
     $users = [];
@@ -45,13 +43,12 @@ function getAllUsers($cnx) {
         $u->telephone  = $row['telephone'];
         $u->specialite = $row['specialite'];
         $u->poste      = $row['poste'];
-        $u->hopital_id = $row['hopital_id'] ?? null; // Added to match Sahtek schema
+        $u->hopital_id = $row['hopital_id'] ?? null; 
         $users[]       = $u;
     }
     return $users;
 }
 
-// ── Recherche utilisateurs (Pour Dashboard Admin) ────────────
 function searchUsers($cnx, $terme) {
     $req = $cnx->prepare(
         "SELECT * FROM utilisateurs
@@ -72,7 +69,6 @@ function searchUsers($cnx, $terme) {
     return $users;
 }
 
-// ── Stats pour le dashboard admin ───────────────────────────
 function getStats($cnx) {
     return [
         'total'    => $cnx->query("SELECT COUNT(*) FROM utilisateurs")->fetchColumn(),
@@ -82,14 +78,12 @@ function getStats($cnx) {
     ];
 }
 
-// ── Récupérer un user par id ─────────────────────────────────
 function getUserById($cnx, $id) {
     $req = $cnx->prepare("SELECT * FROM utilisateurs WHERE id = :id LIMIT 1");
     $req->execute([':id' => $id]);
     return $req->fetch(PDO::FETCH_ASSOC);
 }
 
-// ── Rendez-vous d'un patient ─────────────────────────────────
 function getRdvPatient($cnx, $patient_id) {
     $req = $cnx->prepare(
         "SELECT r.*, u.nom AS nom_medecin, u.specialite
@@ -102,7 +96,6 @@ function getRdvPatient($cnx, $patient_id) {
     return $req->fetchAll(PDO::FETCH_ASSOC);
 }
 
-// ── Rendez-vous d'un médecin ─────────────────────────────────
 function getRdvMedecin($cnx, $medecin_id) {
     $req = $cnx->prepare(
         "SELECT r.*, u.nom AS nom_patient, u.telephone

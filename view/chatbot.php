@@ -137,10 +137,13 @@ if (isset($_SESSION['role'])) {
         const chatBox = document.getElementById('chatBox');
         const userInput = document.getElementById('userInput');
 
+        // 🔥 NOUVEAU: La mémoire du bot !
+        let chatHistory = [];
+
         function appendMessage(sender, message) {
             const bubble = document.createElement('div');
             bubble.classList.add('chat-bubble', sender);
-            bubble.innerHTML = message; // Using innerHTML to allow bold tags for alerts
+            bubble.innerHTML = message;
             chatBox.appendChild(bubble);
             chatBox.scrollTop = chatBox.scrollHeight;
         }
@@ -154,22 +157,49 @@ if (isset($_SESSION['role'])) {
             appendMessage('user', message);
             userInput.value = '';
 
-            // 2. Simulate Bot Typing Delay
-            setTimeout(() => {
-                let response = "Je comprends. Cependant, en tant qu'assistant virtuel, je ne peux pas établir de diagnostic médical précis. Je vous recommande de prendre rendez-vous avec un de nos médecins spécialistes.";
-                const lowerMessage = message.toLowerCase();
+            // 2. Save user message to history exactly how Gemini likes it
+            chatHistory.push({
+                "role": "user",
+                "parts": [{ "text": message }]
+            });
 
-                // 3. CLINICAL TRIAGE LOGIC (Red-Flag Detection)
-                if (lowerMessage.includes("douleur thoracique") || lowerMessage.includes("saignement") || lowerMessage.includes("urgence") || lowerMessage.includes("crise") || lowerMessage.includes("mal au coeur") || lowerMessage.includes("respirer")) {
-                    response = "⚠️ <strong class='text-danger'>ALERTE ROUGE :</strong> Vos symptômes nécessitent une attention immédiate. Veuillez cesser cette discussion et contacter le SAMU (190) ou vous rendre immédiatement aux urgences les plus proches.";
-                } else if (lowerMessage.includes("toux") || lowerMessage.includes("fievre") || lowerMessage.includes("fièvre")) {
-                    response = "Ces symptômes peuvent indiquer une infection virale. Reposez-vous, hydratez-vous bien. Si cela persiste plus de 3 jours, veuillez prendre rendez-vous avec un médecin généraliste via votre tableau de bord.";
-                } else if (lowerMessage.includes("rendez-vous") || lowerMessage.includes("rdv")) {
-                    response = "Vous pouvez planifier, modifier ou annuler vos rendez-vous directement depuis la section 'Mes Rendez-vous' de votre espace personnel.";
+            // 3. Add typing indicator
+            const typingId = 'typing-' + Date.now();
+            const typingBubble = document.createElement('div');
+            typingBubble.classList.add('chat-bubble', 'bot');
+            typingBubble.id = typingId;
+            typingBubble.innerHTML = "<em>Sahtek IA réfléchit...</em>";
+            chatBox.appendChild(typingBubble);
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            // 4. Send the WHOLE HISTORY to the PHP Backend
+            fetch('../controller/chat_api.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ history: chatHistory })
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById(typingId).remove();
+                appendMessage('bot', data.reply);
+
+                // 5. Save the bot's reply to history so it remembers what it said!
+                if(data.reply && !data.reply.includes("Erreur")) {
+                    // Strip HTML tags for the backend memory
+                    let cleanReply = data.reply.replace(/<[^>]*>?/gm, '');
+                    chatHistory.push({
+                        "role": "model",
+                        "parts": [{ "text": cleanReply }]
+                    });
                 }
-
-                appendMessage('bot', response);
-            }, 800);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                document.getElementById(typingId).remove();
+                appendMessage('bot', "<strong class='text-danger'>Je n'arrive pas à répondre pour le moment.</strong>");
+            });
         });
     </script>
 </body>
